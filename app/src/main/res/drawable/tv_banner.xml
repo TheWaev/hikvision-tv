@@ -6,7 +6,7 @@
     android:viewportWidth="320"
     android:viewportHeight="180">
 
-    <!-- Deep slate gradient background -->
+    <!-- Clean white-to-pearl Swiss background -->
     <path android:pathData="M0,0h320v180h-320z">
         <aapt:attr name="android:fillColor">
             <gradient
@@ -15,60 +15,67 @@
                 android:startX="0"
                 android:startY="0"
                 android:type="linear">
-                <item android:color="#0F172A" android:offset="0" />
-                <item android:color="#1E293B" android:offset="0.6" />
-                <item android:color="#0B1324" android:offset="1" />
+                <item android:color="#FFFFFF" android:offset="0" />
+                <item android:color="#F4F5F7" android:offset="1" />
             </gradient>
         </aapt:attr>
     </path>
 
-    <!-- Subtle top accent bar -->
+    <!-- Hikvision Lava Red top brand bar -->
     <path
-        android:fillColor="#38BDF8"
-        android:pathData="M0,0h320v5h-320z" />
+        android:fillColor="#D71820"
+        android:pathData="M0,0h320v7h-320z" />
 
-    <!-- Outer camera lens ring -->
+    <!-- Soft circular halo behind emblem -->
     <path
-        android:fillColor="#1E3A5F"
-        android:pathData="M110,90m-42,0a42,42 0,1 1,84 0a42,42 0,1 1,-84 0" />
-    <path
-        android:fillColor="#0A0E17"
-        android:pathData="M110,90m-32,0a32,32 0,1 1,64 0a32,32 0,1 1,-64 0" />
-    <path
-        android:fillColor="#38BDF8"
-        android:pathData="M110,90m-22,0a22,22 0,1 1,44 0a22,22 0,1 1,-44 0" />
-    <path
-        android:fillColor="#0F172A"
-        android:pathData="M110,90m-12,0a12,12 0,1 1,24 0a12,12 0,1 1,-24 0" />
-    <!-- Lens glint -->
-    <path
-        android:fillColor="#E0F2FE"
-        android:pathData="M101,81m-4,0a4,4 0,1 1,8 0a4,4 0,1 1,-8 0" />
+        android:fillColor="#FDECEC"
+        android:pathData="M104,92m-46,0a46,46 0,1 1,92 0a46,46 0,1 1,-92 0" />
 
-    <!-- Live indicator dot -->
+    <!-- Bold Hikvision-red camera aperture ring -->
     <path
-        android:fillColor="#22C55E"
-        android:pathData="M174,70m-6,0a6,6 0,1 1,12 0a6,6 0,1 1,-12 0" />
+        android:fillColor="#D71820"
+        android:pathData="M104,54A38,38 0,1 1,66 92A38,38 0,0 1,104 54ZM104,65A27,27 0,1 0,131 92A27,27 0,0 0,104 65Z" />
 
-    <!-- Stylized 2x2 grid emblem on right -->
+    <!-- Charcoal geometric notch -->
     <path
-        android:fillColor="#38BDF8"
-        android:pathData="M192,60h28v20h-28z" />
+        android:fillColor="#1F2937"
+        android:pathData="M125,60L135,70L127,78L117,68Z" />
+
+    <!-- Red stream play emblem -->
     <path
-        android:fillColor="#64748B"
-        android:pathData="M226,60h28v20h-28z" />
+        android:fillColor="#D71820"
+        android:pathData="M94,76L121,92L94,108Z" />
+
+    <!-- Optical highlight -->
     <path
-        android:fillColor="#64748B"
-        android:pathData="M192,86h28v20h-28z" />
+        android:fillColor="#FFFFFF"
+        android:pathData="M101,87m-3,0a3,3 0,1 1,6 0a3,3 0,1 1,-6 0" />
+
+    <!-- Stylized 1+3 spotlight grid emblem on right -->
+    <path
+        android:fillColor="#D71820"
+        android:pathData="M174,56h50v38h-50z" />
+    <path
+        android:fillColor="#14181F"
+        android:pathData="M230,56h28v16h-28z" />
+    <path
+        android:fillColor="#6D6E71"
+        android:pathData="M230,78h28v16h-28z" />
     <path
         android:fillColor="#94A3B8"
-        android:pathData="M226,86h28v20h-28z" />
-
-    <!-- Bottom indicator line -->
-    <path
-        android:fillColor="#38BDF8"
-        android:pathData="M168,122h86v6h-86z" />
+        android:pathData="M174,100h26v14h-26z" />
     <path
         android:fillColor="#94A3B8"
-        android:pathData="M168,134h56v4h-56z" />
+        android:pathData="M206,100h26v14h-26z" />
+    <path
+        android:fillColor="#15803D"
+        android:pathData="M238,100h20v14h-20z" />
+
+    <!-- Clean geometric brand accent bars -->
+    <path
+        android:fillColor="#14181F"
+        android:pathData="M174,126h84v6h-84z" />
+    <path
+        android:fillColor="#D71820"
+        android:pathData="M174,137h44v4h-44z" />
 </vector>

@@ -215,7 +215,7 @@ fun FullScreenCameraScreen(
         // Loading / reconnecting indicator
         if (status != StreamStatus.PLAYING) {
             Surface(
-                color = TvPalette.Bg.copy(alpha = 0.85f),
+                color = TvPalette.VideoOverlayBg,
                 shape = RoundedCornerShape(14.dp),
                 modifier = Modifier.align(Alignment.Center)
             ) {
@@ -236,13 +236,13 @@ fun FullScreenCameraScreen(
                                 StreamStatus.ERROR -> "Could not open ${channel.name}"
                                 else -> "Opening ${channel.name} (${if (useSubStream) "SD" else "HD"})..."
                             },
-                            color = TvPalette.TextPrimary,
+                            color = TvPalette.VideoOverlayText,
                             fontSize = 17.sp
                         )
                         if (!errorDetail.isNullOrBlank() && status != StreamStatus.CONNECTING) {
                             Text(
                                 text = errorDetail.orEmpty(),
-                                color = TvPalette.TextSecondary,
+                                color = TvPalette.VideoOverlaySecondary,
                                 fontSize = 13.sp
                             )
                         }
@@ -262,7 +262,7 @@ fun FullScreenCameraScreen(
         ) {
             Surface(
                 color = TvPalette.Accent,
-                shape = RoundedCornerShape(12.dp)
+                shape = RoundedCornerShape(10.dp)
             ) {
                 Row(
                     modifier = Modifier.padding(horizontal = 20.dp, vertical = 10.dp),
@@ -271,7 +271,7 @@ fun FullScreenCameraScreen(
                 ) {
                     Text(
                         text = "PTZ CONTROL ACTIVE • Use Arrow Keys to Pan/Tilt • CH+/− to Zoom • Press Back to Exit",
-                        color = TvPalette.AccentDark,
+                        color = TvPalette.OnAccent,
                         fontSize = 14.sp,
                         fontWeight = FontWeight.Bold
                     )
@@ -294,10 +294,10 @@ fun FullScreenCameraScreen(
                         .align(Alignment.TopCenter)
                         .background(
                             Brush.verticalGradient(
-                                listOf(Color.Black.copy(alpha = 0.82f), Color.Transparent)
+                                listOf(Color.Black.copy(alpha = 0.84f), Color.Transparent)
                             )
                         )
-                        .padding(horizontal = 36.dp, vertical = 22.dp),
+                        .padding(horizontal = 32.dp, vertical = 20.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
@@ -306,34 +306,34 @@ fun FullScreenCameraScreen(
                         horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
                         StatusDot(
-                            color = if (status == StreamStatus.PLAYING) TvPalette.LiveGreen else TvPalette.WarningAmber,
-                            size = 11.dp
+                            color = if (status == StreamStatus.PLAYING) TvPalette.VideoLiveGreen else TvPalette.WarningAmber,
+                            size = 10.dp
                         )
                         Text(
                             text = "${channel.displayNumber} • ${channel.name}",
-                            color = TvPalette.TextPrimary,
-                            fontSize = 24.sp,
+                            color = TvPalette.VideoOverlayText,
+                            fontSize = 22.sp,
                             fontWeight = FontWeight.Bold
                         )
                         Surface(
-                            color = TvPalette.SurfaceHigh,
+                            color = TvPalette.Accent,
                             shape = RoundedCornerShape(6.dp)
                         ) {
                             Text(
                                 text = if (useSubStream) "SD SUB" else "HD MAIN",
-                                color = TvPalette.Accent,
-                                fontSize = 12.sp,
+                                color = TvPalette.OnAccent,
+                                fontSize = 11.5.sp,
                                 fontWeight = FontWeight.Bold,
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
                             )
                         }
                     }
 
                     Text(
                         text = clockText,
-                        color = TvPalette.TextPrimary,
+                        color = TvPalette.VideoOverlayText,
                         fontSize = 18.sp,
-                        fontWeight = FontWeight.Medium
+                        fontWeight = FontWeight.SemiBold
                     )
                 }
 
@@ -347,18 +347,19 @@ fun FullScreenCameraScreen(
                                 listOf(Color.Transparent, Color.Black.copy(alpha = 0.88f))
                             )
                         )
-                        .padding(horizontal = 36.dp, vertical = 22.dp),
+                        .padding(horizontal = 32.dp, vertical = 18.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(7.dp),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         TvPillButton(
                             label = "Grid",
                             icon = Icons.AutoMirrored.Filled.ArrowBack,
                             compact = true,
+                            onDarkVideo = true,
                             modifier = Modifier.focusRequester(firstHudButtonFocus),
                             onClick = { viewModel.openLiveGrid() }
                         )
@@ -367,24 +368,28 @@ fun FullScreenCameraScreen(
                             icon = Icons.Default.PictureInPictureAlt,
                             primary = true,
                             compact = true,
+                            onDarkVideo = true,
                             onClick = { onEnterPip(channelIndex) }
                         )
                         TvPillButton(
                             label = "Prev",
                             icon = Icons.AutoMirrored.Filled.KeyboardArrowLeft,
                             compact = true,
+                            onDarkVideo = true,
                             onClick = { viewModel.stepFullScreenChannel(-1); hudPing++ }
                         )
                         TvPillButton(
                             label = "Next",
                             icon = Icons.AutoMirrored.Filled.KeyboardArrowRight,
                             compact = true,
+                            onDarkVideo = true,
                             onClick = { viewModel.stepFullScreenChannel(1); hudPing++ }
                         )
                         TvPillButton(
                             label = if (useSubStream) "HD" else "SD",
                             icon = if (useSubStream) Icons.Default.Hd else Icons.Default.Sd,
                             compact = true,
+                            onDarkVideo = true,
                             onClick = { useSubStream = !useSubStream; hudPing++ }
                         )
                         TvPillButton(
@@ -392,46 +397,54 @@ fun FullScreenCameraScreen(
                             icon = if (state.liveMuted) Icons.AutoMirrored.Filled.VolumeOff else Icons.AutoMirrored.Filled.VolumeUp,
                             selected = !state.liveMuted,
                             compact = true,
+                            onDarkVideo = true,
                             onClick = { viewModel.toggleLiveMuted(); hudPing++ }
                         )
                         TvPillButton(
                             label = "PTZ",
                             icon = Icons.Default.ControlCamera,
                             compact = true,
+                            onDarkVideo = true,
                             onClick = { ptzMode = true }
                         )
                         TvPillButton(
                             label = "Recordings",
                             icon = Icons.Default.History,
                             compact = true,
+                            onDarkVideo = true,
                             onClick = { viewModel.openPlayback(channel.id) }
                         )
                         TvPillButton(
                             label = "Reconnect",
                             icon = Icons.Default.Refresh,
                             compact = true,
+                            onDarkVideo = true,
                             onClick = { localRefresh++; hudPing++ }
                         )
                     }
 
                     Row(
-                        horizontalArrangement = Arrangement.spacedBy(14.dp),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
                             text = "Camera ${channelIndex + 1} of ${visibleChannels.size}  •  Press Home or PiP to float this camera over other apps",
-                            color = TvPalette.TextSecondary,
+                            color = TvPalette.VideoOverlaySecondary,
                             fontSize = 13.sp
                         )
-                        Spacer(Modifier.width(8.dp))
+                        Spacer(Modifier.width(4.dp))
                         TvPillButton(
                             label = "Zoom +",
                             icon = Icons.Default.ZoomIn,
+                            compact = true,
+                            onDarkVideo = true,
                             onClick = { viewModel.sendPtzPulse(channel.id, 0, 0, 50); hudPing++ }
                         )
                         TvPillButton(
                             label = "Zoom −",
                             icon = Icons.Default.ZoomOut,
+                            compact = true,
+                            onDarkVideo = true,
                             onClick = { viewModel.sendPtzPulse(channel.id, 0, 0, -50); hudPing++ }
                         )
                     }

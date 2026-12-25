@@ -77,7 +77,7 @@ fun PipCameraScreen(
 
         // Compact corner label so you always know which camera is floating in PiP
         Surface(
-            color = Color.Black.copy(alpha = 0.72f),
+            color = TvPalette.VideoOverlayBg,
             shape = RoundedCornerShape(4.dp),
             modifier = Modifier
                 .align(Alignment.BottomStart)
@@ -90,15 +90,15 @@ fun PipCameraScreen(
             ) {
                 StatusDot(
                     color = when (status) {
-                        StreamStatus.PLAYING -> TvPalette.LiveGreen
+                        StreamStatus.PLAYING -> TvPalette.VideoLiveGreen
                         StreamStatus.CONNECTING, StreamStatus.RECONNECTING -> TvPalette.WarningAmber
-                        StreamStatus.ERROR -> TvPalette.DangerRed
+                        StreamStatus.ERROR -> TvPalette.Accent
                     },
                     size = 6.dp
                 )
                 Text(
                     text = "${channel.displayNumber} ${channel.name}",
-                    color = TvPalette.TextPrimary,
+                    color = TvPalette.VideoOverlayText,
                     fontSize = 10.sp,
                     fontWeight = FontWeight.SemiBold,
                     maxLines = 1,

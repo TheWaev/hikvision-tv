@@ -1,10 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <style name="Theme.HikViewTV" parent="android:Theme.Material.NoActionBar">
+    <style name="Theme.HikViewTV" parent="android:Theme.Material.Light.NoActionBar">
         <item name="android:windowBackground">@color/tv_bg</item>
         <item name="android:colorBackground">@color/tv_bg</item>
         <item name="android:statusBarColor">@color/tv_bg</item>
         <item name="android:navigationBarColor">@color/tv_bg</item>
     </style>
-    <color name="tv_bg">#0A0E17</color>
+    <color name="tv_bg">#F4F5F7</color>
 </resources>

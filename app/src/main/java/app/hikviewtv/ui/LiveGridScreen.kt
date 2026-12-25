@@ -7,12 +7,14 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -38,6 +40,7 @@ import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Timer
 import androidx.compose.material.icons.filled.VideocamOff
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -147,8 +150,6 @@ fun LiveGridScreen(
         showHintBar = false
     }
 
-    // Request focus on the first camera tile when the grid opens or a dialog closes,
-    // without yanking focus away if the user is navigating the top bar during auto-cycling.
     LaunchedEffect(visibleChannels.size, showControlsOverlay, anyDialogOpen) {
         if (!showControlsOverlay && !anyDialogOpen && visibleChannels.isNotEmpty() && !isTopBarFocused) {
             delay(40L)
@@ -156,8 +157,6 @@ fun LiveGridScreen(
         }
     }
 
-    // If auto-cycling switches to a shorter final page (e.g. 3 cams on page 2) while tile #4 had focus,
-    // gently move focus to tile #1 instead of leaving focus nowhere.
     LaunchedEffect(safePage) {
         if (!anyDialogOpen && !isTopBarFocused && visibleChannels.isNotEmpty()) {
             delay(60L)
@@ -170,140 +169,174 @@ fun LiveGridScreen(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color.Black)
+            .background(TvPalette.Bg)
     ) {
         Column(modifier = Modifier.fillMaxSize()) {
-            // Compact top bar (always accessible via D-pad Up or Menu button)
+            // Crisp white Swiss top bar with Hikvision Lava Red brand accent line
             Surface(
-                color = TvPalette.Bg.copy(alpha = 0.94f),
+                color = TvPalette.Surface,
+                shadowElevation = 2.dp,
                 modifier = Modifier
                     .fillMaxWidth()
                     .onFocusChanged { isTopBarFocused = it.hasFocus }
             ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 14.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    // Brand + NVR info (shrinks gracefully so right-side buttons never clip)
-                    Row(
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    Box(
                         modifier = Modifier
-                            .weight(1f, fill = false)
-                            .padding(end = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(7.dp)
-                    ) {
-                        StatusDot(color = TvPalette.LiveGreen, size = 9.dp)
-                        Text(
-                            text = profile?.name ?: "HikView TV",
-                            color = TvPalette.TextPrimary,
-                            fontSize = 15.sp,
-                            fontWeight = FontWeight.Bold,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f, fill = false)
-                        )
-                        if (allChannels.isNotEmpty()) {
-                            val countText = if (channels.size != allChannels.size) {
-                                "${channels.size}/${allChannels.size}"
-                            } else {
-                                "${channels.size} cams"
-                            }
-                            Text(
-                                text = countText,
-                                color = TvPalette.TextSecondary,
-                                fontSize = 12.5.sp,
-                                maxLines = 1
-                            )
-                        }
-                    }
+                            .fillMaxWidth()
+                            .height(3.dp)
+                            .background(TvPalette.Accent)
+                    )
 
-                    // Grid & action controls
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(4.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        GridLayout.entries.forEach { gridOption ->
-                            TvPillButton(
-                                label = gridOption.label,
-                                selected = layout == gridOption,
-                                compact = true,
-                                onClick = {
-                                    viewModel.setGridLayout(gridOption)
-                                    onDismissControls()
+                    BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+                        val isCompactWidth = maxWidth < 910.dp
+                        val ultraTight = isCompactWidth && totalPages > 1
+
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = if (isCompactWidth) 10.dp else 14.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            // Brand + NVR identity (always retains readable width across 720p, 1080p, 4K)
+                            Row(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .padding(end = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                StatusDot(color = TvPalette.LiveGreen, size = 8.dp)
+                                Text(
+                                    text = profile?.name ?: "HikView TV",
+                                    color = TvPalette.TextPrimary,
+                                    fontSize = if (isCompactWidth) 13.5.sp else 15.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f, fill = false)
+                                )
+                                if (allChannels.isNotEmpty() && !ultraTight) {
+                                    val countText = if (channels.size != allChannels.size) {
+                                        "${channels.size}/${allChannels.size}"
+                                    } else {
+                                        "${channels.size} ch"
+                                    }
+                                    Surface(
+                                        color = TvPalette.SurfaceHigh,
+                                        shape = RoundedCornerShape(6.dp)
+                                    ) {
+                                        Text(
+                                            text = countText,
+                                            color = TvPalette.TextSecondary,
+                                            fontSize = 11.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            maxLines = 1,
+                                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                        )
+                                    }
                                 }
-                            )
-                        }
+                            }
 
-                        if (totalPages > 1) {
-                            Spacer(Modifier.width(2.dp))
-                            TvPillButton(
-                                label = "",
-                                icon = Icons.AutoMirrored.Filled.KeyboardArrowLeft,
-                                compact = true,
-                                onClick = { viewModel.stepGridPage(-1, manual = true) }
-                            )
-                            TvPillButton(
-                                label = "${safePage + 1}/$totalPages",
-                                trailingIcon = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                                compact = true,
-                                onClick = { viewModel.stepGridPage(1, manual = true) }
-                            )
-                            TvPillButton(
-                                label = if (autoCycleEnabled) "${secondsRemaining}s" else "Cycle",
-                                icon = if (autoCycleEnabled) Icons.Default.Pause else Icons.Default.PlayArrow,
-                                selected = autoCycleEnabled,
-                                compact = true,
-                                onClick = { viewModel.toggleAutoCycle() }
-                            )
-                            TvPillButton(
-                                label = formatAutoCycleSeconds(autoCycleIntervalSeconds),
-                                icon = Icons.Default.Timer,
-                                compact = true,
-                                onClick = { showCycleDialog = true }
-                            )
-                        }
+                            // Controls strip
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(if (ultraTight) 3.dp else 4.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                // Segmented layout selector
+                                Surface(
+                                    color = TvPalette.SurfaceHigh,
+                                    shape = RoundedCornerShape(9.dp),
+                                    border = BorderStroke(1.dp, TvPalette.Border)
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(2.dp),
+                                        horizontalArrangement = Arrangement.spacedBy(2.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        GridLayout.entries.forEach { gridOption ->
+                                            TvPillButton(
+                                                label = gridOption.label,
+                                                selected = layout == gridOption,
+                                                compact = true,
+                                                onClick = {
+                                                    viewModel.setGridLayout(gridOption)
+                                                    onDismissControls()
+                                                }
+                                            )
+                                        }
+                                    }
+                                }
 
-                        Spacer(Modifier.width(2.dp))
+                                if (totalPages > 1) {
+                                    TvPillButton(
+                                        label = "",
+                                        icon = Icons.AutoMirrored.Filled.KeyboardArrowLeft,
+                                        compact = true,
+                                        onClick = { viewModel.stepGridPage(-1, manual = true) }
+                                    )
+                                    TvPillButton(
+                                        label = "${safePage + 1}/$totalPages",
+                                        trailingIcon = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                                        compact = true,
+                                        onClick = { viewModel.stepGridPage(1, manual = true) }
+                                    )
+                                    TvPillButton(
+                                        label = if (autoCycleEnabled) "${secondsRemaining}s" else if (ultraTight) "" else "Cycle",
+                                        icon = if (autoCycleEnabled) Icons.Default.Pause else Icons.Default.PlayArrow,
+                                        selected = autoCycleEnabled,
+                                        compact = true,
+                                        onClick = { viewModel.toggleAutoCycle() }
+                                    )
+                                    TvPillButton(
+                                        label = if (ultraTight) formatAutoCycleSeconds(autoCycleIntervalSeconds) else formatAutoCycleSeconds(autoCycleIntervalSeconds),
+                                        icon = if (ultraTight) null else Icons.Default.Timer,
+                                        compact = true,
+                                        onClick = { showCycleDialog = true }
+                                    )
+                                }
 
-                        if (allChannels.size > 1) {
-                            TvPillButton(
-                                label = "Cams",
-                                icon = Icons.Default.GridView,
-                                selected = !profile?.gridChannelIds.isNullOrEmpty(),
-                                compact = true,
-                                onClick = { showCameraPicker = true }
-                            )
+                                if (allChannels.size > 1) {
+                                    TvPillButton(
+                                        label = if (ultraTight) "" else "Cams",
+                                        icon = Icons.Default.GridView,
+                                        selected = !profile?.gridChannelIds.isNullOrEmpty(),
+                                        compact = true,
+                                        onClick = { showCameraPicker = true }
+                                    )
+                                }
+                                if (channels.isNotEmpty()) {
+                                    TvPillButton(
+                                        label = if (ultraTight) "" else "PiP",
+                                        icon = Icons.Default.PictureInPictureAlt,
+                                        compact = true,
+                                        onClick = { onEnterPip(viewModel.currentSingleCameraIndex()) }
+                                    )
+                                }
+                                TvPillButton(
+                                    label = if (ultraTight) "" else "Clips",
+                                    icon = Icons.Default.History,
+                                    compact = true,
+                                    onClick = { viewModel.openPlayback() }
+                                )
+                                TvPillButton(
+                                    label = if (totalPages > 1 || isCompactWidth) "" else "Refresh",
+                                    icon = Icons.Default.Refresh,
+                                    compact = true,
+                                    onClick = { viewModel.refreshLiveStreams() }
+                                )
+                                TvPillButton(
+                                    label = if (ultraTight) "" else "NVR",
+                                    icon = Icons.Default.Settings,
+                                    compact = true,
+                                    onClick = { viewModel.openSetup(profile) }
+                                )
+                            }
                         }
-                        if (channels.isNotEmpty()) {
-                            TvPillButton(
-                                label = "PiP",
-                                icon = Icons.Default.PictureInPictureAlt,
-                                compact = true,
-                                onClick = { onEnterPip(viewModel.currentSingleCameraIndex()) }
-                            )
-                        }
-                        TvPillButton(
-                            label = "Clips",
-                            icon = Icons.Default.History,
-                            compact = true,
-                            onClick = { viewModel.openPlayback() }
-                        )
-                        TvPillButton(
-                            label = if (totalPages > 1) "" else "Refresh",
-                            icon = Icons.Default.Refresh,
-                            compact = true,
-                            onClick = { viewModel.refreshLiveStreams() }
-                        )
-                        TvPillButton(
-                            label = "NVR",
-                            icon = Icons.Default.Settings,
-                            compact = true,
-                            onClick = { viewModel.openSetup(profile) }
-                        )
                     }
+
+                    HorizontalDivider(thickness = 1.dp, color = TvPalette.Border)
                 }
             }
 
@@ -326,39 +359,48 @@ fun LiveGridScreen(
                             Text(
                                 text = "Connecting to ${profile?.host.orEmpty()}...",
                                 color = TvPalette.TextPrimary,
-                                fontSize = 18.sp
+                                fontSize = 18.sp,
+                                fontWeight = FontWeight.Medium
                             )
                         }
                     }
                     channels.isEmpty() -> {
-                        Column(
-                            modifier = Modifier.align(Alignment.Center),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(12.dp)
+                        Surface(
+                            color = TvPalette.Surface,
+                            shape = RoundedCornerShape(14.dp),
+                            border = BorderStroke(1.dp, TvPalette.Border),
+                            modifier = Modifier.align(Alignment.Center)
                         ) {
-                            Icon(
-                                imageVector = Icons.Default.VideocamOff,
-                                contentDescription = null,
-                                tint = TvPalette.TextSecondary,
-                                modifier = Modifier.size(48.dp)
-                            )
-                            Text(
-                                text = state.channelError ?: "No cameras available.",
-                                color = TvPalette.TextPrimary,
-                                fontSize = 18.sp
-                            )
-                            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                                TvPillButton(
-                                    label = "Retry",
-                                    icon = Icons.Default.Refresh,
-                                    onClick = { viewModel.refreshLiveStreams() }
+                            Column(
+                                modifier = Modifier.padding(horizontal = 32.dp, vertical = 24.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.VideocamOff,
+                                    contentDescription = null,
+                                    tint = TvPalette.TextSecondary,
+                                    modifier = Modifier.size(44.dp)
                                 )
-                                TvPillButton(
-                                    label = "Open Setup",
-                                    icon = Icons.Default.Settings,
-                                    primary = true,
-                                    onClick = { viewModel.openSetup(profile) }
+                                Text(
+                                    text = state.channelError ?: "No cameras available.",
+                                    color = TvPalette.TextPrimary,
+                                    fontSize = 18.sp,
+                                    fontWeight = FontWeight.SemiBold
                                 )
+                                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                    TvPillButton(
+                                        label = "Retry",
+                                        icon = Icons.Default.Refresh,
+                                        onClick = { viewModel.refreshLiveStreams() }
+                                    )
+                                    TvPillButton(
+                                        label = "Open Setup",
+                                        icon = Icons.Default.Settings,
+                                        primary = true,
+                                        onClick = { viewModel.openSetup(profile) }
+                                    )
+                                }
                             }
                         }
                     }
@@ -368,7 +410,6 @@ fun LiveGridScreen(
                             modifier = Modifier.fillMaxSize(),
                             verticalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
-                            // Top 3/4: Large main camera (3/4 width) + 3 stacked small cameras (1/4 width)
                             Row(
                                 modifier = Modifier
                                     .weight(3f)
@@ -396,11 +437,10 @@ fun LiveGridScreen(
                                         onClick = { viewModel.openFullScreenForChannel(heroChannel.id) }
                                     )
                                 } else {
-                                    Box(
+                                    EmptyCameraSlot(
                                         modifier = Modifier
                                             .weight(3f)
                                             .fillMaxHeight()
-                                            .background(TvPalette.Bg.copy(alpha = 0.6f), RoundedCornerShape(8.dp))
                                     )
                                 }
 
@@ -433,18 +473,16 @@ fun LiveGridScreen(
                                                 onClick = { viewModel.promoteToSpotlight(ch.id) }
                                             )
                                         } else {
-                                            Box(
+                                            EmptyCameraSlot(
                                                 modifier = Modifier
                                                     .weight(1f)
                                                     .fillMaxWidth()
-                                                    .background(TvPalette.Bg.copy(alpha = 0.6f), RoundedCornerShape(8.dp))
                                             )
                                         }
                                     }
                                 }
                             }
 
-                            // Bottom 1/4: 4 small cameras across the bottom
                             Row(
                                 modifier = Modifier
                                     .weight(1f)
@@ -474,11 +512,10 @@ fun LiveGridScreen(
                                             onClick = { viewModel.promoteToSpotlight(ch.id) }
                                         )
                                     } else {
-                                        Box(
+                                        EmptyCameraSlot(
                                             modifier = Modifier
                                                 .weight(1f)
                                                 .fillMaxHeight()
-                                                .background(TvPalette.Bg.copy(alpha = 0.6f), RoundedCornerShape(8.dp))
                                         )
                                     }
                                 }
@@ -501,7 +538,6 @@ fun LiveGridScreen(
                                     for (col in 0 until layout.columns) {
                                         val slotIdx = row * layout.columns + col
                                         val channel = visibleChannels.getOrNull(slotIdx)
-                                        val globalIndex = pageStart + slotIdx
                                         if (channel != null && profile != null) {
                                             val useSubStream = isMultiCamera || profile.preferSubStreamInFullScreen
                                             val rtspUrl = viewModel.buildLiveRtspUrl(channel, subStream = useSubStream)
@@ -524,11 +560,10 @@ fun LiveGridScreen(
                                                 onClick = { viewModel.openFullScreenForChannel(channel.id) }
                                             )
                                         } else {
-                                            Box(
+                                            EmptyCameraSlot(
                                                 modifier = Modifier
                                                     .weight(1f)
                                                     .fillMaxHeight()
-                                                    .background(TvPalette.Bg.copy(alpha = 0.6f), RoundedCornerShape(8.dp))
                                             )
                                         }
                                     }
@@ -547,11 +582,12 @@ fun LiveGridScreen(
             exit = fadeOut(),
             modifier = Modifier
                 .align(Alignment.BottomCenter)
-                .padding(bottom = 16.dp)
+                .padding(bottom = 14.dp)
         ) {
             Surface(
-                color = TvPalette.Bg.copy(alpha = 0.85f),
-                shape = RoundedCornerShape(20.dp)
+                color = TvPalette.VideoOverlayBg,
+                shape = RoundedCornerShape(20.dp),
+                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.14f))
             ) {
                 Text(
                     text = when {
@@ -562,9 +598,9 @@ fun LiveGridScreen(
                         else ->
                             "OK: Full Screen   •   1–9: Jump to Camera   •   Up: Cams, PiP & Controls"
                     },
-                    color = TvPalette.TextSecondary,
-                    fontSize = 13.sp,
-                    modifier = Modifier.padding(horizontal = 18.dp, vertical = 7.dp)
+                    color = TvPalette.VideoOverlayText,
+                    fontSize = 12.5.sp,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)
                 )
             }
         }
@@ -597,7 +633,29 @@ fun LiveGridScreen(
 }
 
 @Composable
-private fun GridCamerasPickerDialog(
+private fun EmptyCameraSlot(modifier: Modifier = Modifier) {
+    Surface(
+        color = TvPalette.SurfaceHigh,
+        shape = RoundedCornerShape(8.dp),
+        border = BorderStroke(1.dp, TvPalette.Border),
+        modifier = modifier
+    ) {
+        Box(
+            modifier = Modifier.fillMaxSize(),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                imageVector = Icons.Default.VideocamOff,
+                contentDescription = null,
+                tint = TvPalette.TextSecondary.copy(alpha = 0.28f),
+                modifier = Modifier.size(22.dp)
+            )
+        }
+    }
+}
+
+@Composable
+internal fun GridCamerasPickerDialog(
     allChannels: List<CameraChannel>,
     initialSelectedIds: List<Int>,
     onSave: (List<Int>) -> Unit,
@@ -611,8 +669,6 @@ private fun GridCamerasPickerDialog(
     }
     val saveFocus = remember { FocusRequester() }
 
-    // Use a real Dialog window so Android TV D-pad focus is completely trapped inside the editor
-    // and can never escape into the camera grid behind it.
     Dialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(
@@ -632,97 +688,101 @@ private fun GridCamerasPickerDialog(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(Color.Black.copy(alpha = 0.84f)),
+                .background(Color.Black.copy(alpha = 0.56f)),
             contentAlignment = Alignment.Center
         ) {
             Surface(
                 color = TvPalette.Surface,
-                shape = RoundedCornerShape(16.dp),
-                border = BorderStroke(1.5.dp, TvPalette.Accent.copy(alpha = 0.65f)),
+                shape = RoundedCornerShape(14.dp),
+                border = BorderStroke(1.5.dp, TvPalette.BorderStrong),
+                shadowElevation = 10.dp,
                 modifier = Modifier
-                    .widthIn(min = 580.dp, max = 760.dp)
-                    .heightIn(max = 500.dp)
-                    .padding(18.dp)
+                    .widthIn(min = 560.dp, max = 740.dp)
+                    .heightIn(max = 490.dp)
+                    .padding(16.dp)
             ) {
-                Column(
-                    modifier = Modifier.padding(20.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Text(
-                            text = "Grid Cameras & Order",
-                            color = TvPalette.TextPrimary,
-                            fontSize = 20.sp,
-                            fontWeight = FontWeight.Bold
-                        )
-                        Text(
-                            text = "Select cameras for the grid and use Up / Down to reorder (${selectedChannels.size} of ${allChannels.size} shown)",
-                            color = TvPalette.TextSecondary,
-                            fontSize = 13.sp
-                        )
-                    }
-
-                    // Keep Save / Reset / Cancel right above the list so Save Grid is always one press away
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        TvPillButton(
-                            label = "Save Grid",
-                            icon = Icons.Default.Check,
-                            primary = true,
-                            compact = true,
-                            modifier = Modifier.focusRequester(saveFocus),
-                            onClick = { onSave(selectedIds) }
-                        )
-                        TvPillButton(
-                            label = "Show All (Reset)",
-                            compact = true,
-                            onClick = { selectedIds = allChannels.map { it.id } }
-                        )
-                        Spacer(Modifier.weight(1f))
-                        TvPillButton(
-                            label = "Cancel",
-                            compact = true,
-                            onClick = onDismiss
-                        )
-                    }
-
-                    LazyColumn(
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    Box(
                         modifier = Modifier
-                            .weight(1f, fill = false)
-                            .fillMaxWidth(),
-                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                            .fillMaxWidth()
+                            .height(4.dp)
+                            .background(TvPalette.Accent)
+                    )
+
+                    Column(
+                        modifier = Modifier.padding(horizontal = 20.dp, vertical = 16.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        itemsIndexed(
-                            items = selectedChannels,
-                            key = { _, ch -> "sel_${ch.id}" }
-                        ) { index, ch ->
-                            val isLastOverall = hiddenChannels.isEmpty() && index == selectedChannels.lastIndex
-                            val wrapDownModifier = if (isLastOverall) {
-                                Modifier.focusProperties { down = saveFocus }
-                            } else {
-                                Modifier
-                            }
-                            Surface(
-                                color = TvPalette.SurfaceHigh,
-                                shape = RoundedCornerShape(10.dp),
-                                border = BorderStroke(1.dp, TvPalette.Accent.copy(alpha = 0.4f)),
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
+                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(
+                                text = "Grid Cameras & Order",
+                                color = TvPalette.TextPrimary,
+                                fontSize = 20.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text(
+                                text = "Click a camera to hide or add it, and use Up / Down to reorder (${selectedChannels.size} of ${allChannels.size} shown)",
+                                color = TvPalette.TextSecondary,
+                                fontSize = 13.sp
+                            )
+                        }
+
+                        // Action bar right above the list so Save Grid is always one press away
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            TvPillButton(
+                                label = "Save Grid",
+                                icon = Icons.Default.Check,
+                                primary = true,
+                                compact = true,
+                                modifier = Modifier.focusRequester(saveFocus),
+                                onClick = { onSave(selectedIds) }
+                            )
+                            TvPillButton(
+                                label = "Show All (Reset)",
+                                compact = true,
+                                onClick = { selectedIds = allChannels.map { it.id } }
+                            )
+                            Spacer(Modifier.weight(1f))
+                            TvPillButton(
+                                label = "Cancel",
+                                compact = true,
+                                onClick = onDismiss
+                            )
+                        }
+
+                        HorizontalDivider(thickness = 1.dp, color = TvPalette.Border)
+
+                        LazyColumn(
+                            modifier = Modifier
+                                .weight(1f, fill = false)
+                                .fillMaxWidth(),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            itemsIndexed(
+                                items = selectedChannels,
+                                key = { _, ch -> "sel_${ch.id}" }
+                            ) { index, ch ->
+                                val isLastOverall = hiddenChannels.isEmpty() && index == selectedChannels.lastIndex
+                                val wrapDownModifier = if (isLastOverall) {
+                                    Modifier.focusProperties { down = saveFocus }
+                                } else {
+                                    Modifier
+                                }
                                 Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(horizontal = 8.dp, vertical = 5.dp),
+                                    modifier = Modifier.fillMaxWidth(),
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                                 ) {
                                     TvPillButton(
-                                        label = "#${index + 1}  ${ch.displayNumber} ${ch.name}",
+                                        label = "#${index + 1}   ${ch.displayNumber}  ${ch.name}",
                                         icon = Icons.Default.Check,
                                         selected = true,
                                         compact = true,
+                                        alignStart = true,
                                         modifier = Modifier
                                             .weight(1f)
                                             .then(wrapDownModifier),
@@ -733,8 +793,6 @@ private fun GridCamerasPickerDialog(
                                             }
                                         }
                                     )
-                                    // Keep Up/Down focusable (dimmed at edges) so moving an item to slot #1
-                                    // or the last slot never disables the button and drops D-pad focus.
                                     TvPillButton(
                                         label = "Up",
                                         icon = Icons.Default.ArrowUpward,
@@ -767,31 +825,27 @@ private fun GridCamerasPickerDialog(
                                     )
                                 }
                             }
-                        }
 
-                        if (hiddenChannels.isNotEmpty()) {
-                            item(key = "hidden_header") {
-                                Text(
-                                    text = "Hidden from Grid (click to add back)",
-                                    color = TvPalette.TextSecondary,
-                                    fontSize = 12.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    modifier = Modifier.padding(top = 6.dp, start = 4.dp)
-                                )
-                            }
-                            itemsIndexed(
-                                items = hiddenChannels,
-                                key = { _, ch -> "hid_${ch.id}" }
-                            ) { index, ch ->
-                                val isLastOverall = index == hiddenChannels.lastIndex
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
+                            if (hiddenChannels.isNotEmpty()) {
+                                item(key = "hidden_header") {
+                                    Text(
+                                        text = "Hidden from Grid (click to add back)",
+                                        color = TvPalette.TextSecondary,
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        modifier = Modifier.padding(top = 6.dp, start = 2.dp)
+                                    )
+                                }
+                                itemsIndexed(
+                                    items = hiddenChannels,
+                                    key = { _, ch -> "hid_${ch.id}" }
+                                ) { index, ch ->
+                                    val isLastOverall = index == hiddenChannels.lastIndex
                                     TvPillButton(
-                                        label = "Add  ${ch.displayNumber} ${ch.name}",
+                                        label = "Add   ${ch.displayNumber}  ${ch.name}",
                                         icon = Icons.Default.Add,
                                         compact = true,
+                                        alignStart = true,
                                         modifier = Modifier
                                             .fillMaxWidth()
                                             .then(
@@ -817,7 +871,7 @@ private fun GridCamerasPickerDialog(
 }
 
 @Composable
-private fun AutoCycleDialog(
+internal fun AutoCycleDialog(
     layoutLabel: String,
     cameraCount: Int,
     totalPages: Int,
@@ -845,139 +899,146 @@ private fun AutoCycleDialog(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(Color.Black.copy(alpha = 0.84f)),
+                .background(Color.Black.copy(alpha = 0.56f)),
             contentAlignment = Alignment.Center
         ) {
             Surface(
                 color = TvPalette.Surface,
-                shape = RoundedCornerShape(16.dp),
-                border = BorderStroke(1.5.dp, TvPalette.Accent.copy(alpha = 0.65f)),
+                shape = RoundedCornerShape(14.dp),
+                border = BorderStroke(1.5.dp, TvPalette.BorderStrong),
+                shadowElevation = 10.dp,
                 modifier = Modifier
-                    .widthIn(min = 560.dp, max = 680.dp)
-                    .padding(20.dp)
+                    .widthIn(min = 540.dp, max = 660.dp)
+                    .padding(16.dp)
             ) {
-                Column(
-                    modifier = Modifier.padding(22.dp),
-                    verticalArrangement = Arrangement.spacedBy(14.dp)
-                ) {
-                    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                        Text(
-                            text = "Auto-Cycle $layoutLabel Pages",
-                            color = TvPalette.TextPrimary,
-                            fontSize = 20.sp,
-                            fontWeight = FontWeight.Bold
-                        )
-                        Text(
-                            text = "Cycles automatically across all $totalPages pages ($cameraCount cameras). You can pause anytime from the top bar or remote Play/Pause.",
-                            color = TvPalette.TextSecondary,
-                            fontSize = 13.sp
-                        )
-                    }
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(4.dp)
+                            .background(TvPalette.Accent)
+                    )
 
-                    // Status toggle + current duration
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        verticalAlignment = Alignment.CenterVertically
+                    Column(
+                        modifier = Modifier.padding(20.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        TvPillButton(
-                            label = if (enabled) "Pause Auto-Cycle" else "Start Auto-Cycle",
-                            icon = if (enabled) Icons.Default.Pause else Icons.Default.PlayArrow,
-                            primary = !enabled,
-                            selected = enabled,
-                            modifier = Modifier.focusRequester(toggleFocus),
-                            onClick = { onSetEnabled(!enabled) }
-                        )
-                        Surface(
-                            color = TvPalette.SurfaceHigh,
-                            shape = RoundedCornerShape(10.dp),
-                            border = BorderStroke(1.dp, TvPalette.Border)
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.Timer,
-                                    contentDescription = null,
-                                    tint = TvPalette.Accent,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                                Text(
-                                    text = "Show each page for ${formatAutoCycleSeconds(intervalSeconds)}",
-                                    color = TvPalette.TextPrimary,
-                                    fontSize = 14.sp,
-                                    fontWeight = FontWeight.SemiBold
-                                )
-                            }
+                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(
+                                text = "Auto-Cycle $layoutLabel Pages",
+                                color = TvPalette.TextPrimary,
+                                fontSize = 20.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text(
+                                text = "Cycles automatically across all $totalPages pages ($cameraCount cameras). Pause anytime from the top bar or remote Play/Pause.",
+                                color = TvPalette.TextSecondary,
+                                fontSize = 13.sp
+                            )
                         }
-                    }
 
-                    // Fine-tune steppers
-                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text(
-                            text = "Adjust time (${formatAutoCycleSeconds(MIN_AUTO_CYCLE_SECONDS)} – ${formatAutoCycleSeconds(MAX_AUTO_CYCLE_SECONDS)})",
-                            color = TvPalette.TextSecondary,
-                            fontSize = 12.5.sp,
-                            fontWeight = FontWeight.Medium
-                        )
                         Row(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            listOf(-10, -5, -1, 1, 5, 10).forEach { delta ->
-                                val label = if (delta > 0) "+${delta}s" else "${delta}s"
-                                val atEdge = (delta < 0 && intervalSeconds <= MIN_AUTO_CYCLE_SECONDS) ||
-                                    (delta > 0 && intervalSeconds >= MAX_AUTO_CYCLE_SECONDS)
-                                TvPillButton(
-                                    label = label,
-                                    compact = true,
-                                    dimmed = atEdge,
-                                    modifier = Modifier.weight(1f),
-                                    onClick = { onSetInterval(intervalSeconds + delta) }
-                                )
-                            }
-                        }
-                    }
-
-                    // Quick presets in two clean rows of 5
-                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text(
-                            text = "Quick presets",
-                            color = TvPalette.TextSecondary,
-                            fontSize = 12.5.sp,
-                            fontWeight = FontWeight.Medium
-                        )
-                        AUTO_CYCLE_PRESETS_SECONDS.chunked(5).forEach { rowPresets ->
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            TvPillButton(
+                                label = if (enabled) "Pause Auto-Cycle" else "Start Auto-Cycle",
+                                icon = if (enabled) Icons.Default.Pause else Icons.Default.PlayArrow,
+                                primary = !enabled,
+                                selected = enabled,
+                                modifier = Modifier.focusRequester(toggleFocus),
+                                onClick = { onSetEnabled(!enabled) }
+                            )
+                            Surface(
+                                color = TvPalette.SurfaceHigh,
+                                shape = RoundedCornerShape(8.dp),
+                                border = BorderStroke(1.dp, TvPalette.Border)
                             ) {
-                                rowPresets.forEach { seconds ->
-                                    TvPillButton(
-                                        label = formatAutoCycleSeconds(seconds),
-                                        selected = intervalSeconds == seconds,
-                                        compact = true,
-                                        modifier = Modifier.weight(1f),
-                                        onClick = { onSetInterval(seconds) }
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(7.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.Timer,
+                                        contentDescription = null,
+                                        tint = TvPalette.Accent,
+                                        modifier = Modifier.size(17.dp)
+                                    )
+                                    Text(
+                                        text = "Show each page for ${formatAutoCycleSeconds(intervalSeconds)}",
+                                        color = TvPalette.TextPrimary,
+                                        fontSize = 13.5.sp,
+                                        fontWeight = FontWeight.SemiBold
                                     )
                                 }
                             }
                         }
-                    }
 
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.End
-                    ) {
-                        TvPillButton(
-                            label = "Done",
-                            icon = Icons.Default.Check,
-                            primary = true,
-                            onClick = onDismiss
-                        )
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text(
+                                text = "Adjust time (${formatAutoCycleSeconds(MIN_AUTO_CYCLE_SECONDS)} – ${formatAutoCycleSeconds(MAX_AUTO_CYCLE_SECONDS)})",
+                                color = TvPalette.TextSecondary,
+                                fontSize = 12.5.sp,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                listOf(-10, -5, -1, 1, 5, 10).forEach { delta ->
+                                    val label = if (delta > 0) "+${delta}s" else "${delta}s"
+                                    val atEdge = (delta < 0 && intervalSeconds <= MIN_AUTO_CYCLE_SECONDS) ||
+                                        (delta > 0 && intervalSeconds >= MAX_AUTO_CYCLE_SECONDS)
+                                    TvPillButton(
+                                        label = label,
+                                        compact = true,
+                                        dimmed = atEdge,
+                                        modifier = Modifier.weight(1f),
+                                        onClick = { onSetInterval(intervalSeconds + delta) }
+                                    )
+                                }
+                            }
+                        }
+
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text(
+                                text = "Quick presets",
+                                color = TvPalette.TextSecondary,
+                                fontSize = 12.5.sp,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            AUTO_CYCLE_PRESETS_SECONDS.chunked(5).forEach { rowPresets ->
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    rowPresets.forEach { seconds ->
+                                        TvPillButton(
+                                            label = formatAutoCycleSeconds(seconds),
+                                            selected = intervalSeconds == seconds,
+                                            compact = true,
+                                            modifier = Modifier.weight(1f),
+                                            onClick = { onSetInterval(seconds) }
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.End
+                        ) {
+                            TvPillButton(
+                                label = "Done",
+                                icon = Icons.Default.Check,
+                                primary = true,
+                                onClick = onDismiss
+                            )
+                        }
                     }
                 }
             }
@@ -1005,9 +1066,9 @@ private fun CameraGridTile(
         onClick = onClick,
         modifier = modifier,
         cornerRadius = 8.dp,
-        // Avoid scale transforms on live video surfaces on Android TV 14
         focusScale = 1.0f,
-        containerColor = Color.Black
+        containerColor = TvPalette.VideoCanvas,
+        focusedContainerColor = TvPalette.VideoCanvas
     ) { focused ->
         Box(modifier = Modifier.fillMaxSize()) {
             VlcVideoSurface(
@@ -1017,8 +1078,6 @@ private fun CameraGridTile(
                 muted = true,
                 dropAudioTrack = isMultiCamera,
                 isLiveStream = true,
-                // Always use TextureView inside Compose so switching between 1x1, grid, and full screen
-                // never mixes SurfaceView hole-punching with TextureView compositing.
                 useTextureView = true,
                 enableHardwareDecoding = !isMultiCamera,
                 startupDelayMs = startupDelayMs,
@@ -1027,12 +1086,12 @@ private fun CameraGridTile(
                 onErrorDetail = { errorDetail = it }
             )
 
-            // Connecting / reconnecting veil
+            // Connecting / reconnecting veil (high-contrast white text over dark scrim)
             if (status != StreamStatus.PLAYING) {
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .background(TvPalette.Bg.copy(alpha = 0.65f)),
+                        .background(TvPalette.VideoOverlayBg),
                     contentAlignment = Alignment.Center
                 ) {
                     Column(
@@ -1044,14 +1103,14 @@ private fun CameraGridTile(
                             Icon(
                                 imageVector = Icons.Default.VideocamOff,
                                 contentDescription = null,
-                                tint = TvPalette.DangerRed,
+                                tint = TvPalette.Accent,
                                 modifier = Modifier.size(26.dp)
                             )
                         } else {
                             CircularProgressIndicator(
                                 color = if (status == StreamStatus.RECONNECTING) TvPalette.WarningAmber else TvPalette.Accent,
                                 strokeWidth = 2.5.dp,
-                                modifier = Modifier.size(28.dp)
+                                modifier = Modifier.size(26.dp)
                             )
                         }
                         Text(
@@ -1061,13 +1120,14 @@ private fun CameraGridTile(
                                 StreamStatus.ERROR -> "Stream unavailable"
                                 StreamStatus.PLAYING -> ""
                             },
-                            color = TvPalette.TextPrimary,
-                            fontSize = 13.sp
+                            color = TvPalette.VideoOverlayText,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Medium
                         )
                         if (!errorDetail.isNullOrBlank() && status != StreamStatus.CONNECTING) {
                             Text(
                                 text = errorDetail.orEmpty(),
-                                color = TvPalette.TextSecondary,
+                                color = TvPalette.VideoOverlaySecondary,
                                 fontSize = 11.sp,
                                 maxLines = 2,
                                 overflow = TextOverflow.Ellipsis
@@ -1077,34 +1137,35 @@ private fun CameraGridTile(
                 }
             }
 
-            // Camera label pill (top-left)
+            // Camera label pill (top-left, crisp over video)
             Surface(
-                color = Color.Black.copy(alpha = if (focused) 0.85f else 0.65f),
+                color = if (focused) TvPalette.Accent else TvPalette.VideoOverlayBg,
                 shape = RoundedCornerShape(6.dp),
                 modifier = Modifier
                     .align(Alignment.TopStart)
-                    .padding(if (compactTile) 6.dp else 10.dp)
+                    .padding(if (compactTile) 6.dp else 9.dp)
             ) {
                 Row(
                     modifier = Modifier.padding(
-                        horizontal = if (compactTile) 7.dp else 10.dp,
-                        vertical = if (compactTile) 3.dp else 5.dp
+                        horizontal = if (compactTile) 7.dp else 9.dp,
+                        vertical = if (compactTile) 3.dp else 4.dp
                     ),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(if (compactTile) 5.dp else 7.dp)
+                    horizontalArrangement = Arrangement.spacedBy(if (compactTile) 5.dp else 6.dp)
                 ) {
                     StatusDot(
-                        color = when (status) {
-                            StreamStatus.PLAYING -> TvPalette.LiveGreen
-                            StreamStatus.CONNECTING, StreamStatus.RECONNECTING -> TvPalette.WarningAmber
-                            StreamStatus.ERROR -> TvPalette.DangerRed
+                        color = when {
+                            focused -> Color.White
+                            status == StreamStatus.PLAYING -> TvPalette.VideoLiveGreen
+                            status == StreamStatus.CONNECTING || status == StreamStatus.RECONNECTING -> TvPalette.WarningAmber
+                            else -> TvPalette.Accent
                         },
-                        size = if (compactTile) 6.dp else 8.dp
+                        size = if (compactTile) 6.dp else 7.dp
                     )
                     Text(
                         text = "${channel.displayNumber}  ${channel.name}",
-                        color = if (focused) TvPalette.Accent else TvPalette.TextPrimary,
-                        fontSize = if (compactTile) 11.5.sp else 14.sp,
+                        color = TvPalette.VideoOverlayText,
+                        fontSize = if (compactTile) 11.5.sp else 13.5.sp,
                         fontWeight = FontWeight.SemiBold,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
@@ -1112,30 +1173,30 @@ private fun CameraGridTile(
                     if (isMultiCamera && !compactTile) {
                         Text(
                             text = "LQ",
-                            color = TvPalette.TextSecondary,
-                            fontSize = 11.sp,
+                            color = if (focused) Color.White.copy(alpha = 0.85f) else TvPalette.VideoOverlaySecondary,
+                            fontSize = 10.5.sp,
                             fontWeight = FontWeight.Bold
                         )
                     }
                 }
             }
 
-            // Focused prompt badge (bottom-right)
+            // Focused prompt badge (bottom-right, unmistakable Hikvision Red pill)
             if (focused) {
                 Surface(
                     color = TvPalette.Accent,
                     shape = RoundedCornerShape(6.dp),
                     modifier = Modifier
                         .align(Alignment.BottomEnd)
-                        .padding(if (compactTile) 6.dp else 10.dp)
+                        .padding(if (compactTile) 6.dp else 9.dp)
                 ) {
                     Text(
                         text = focusActionLabel,
-                        color = TvPalette.AccentDark,
+                        color = TvPalette.OnAccent,
                         fontSize = if (compactTile) 10.5.sp else 12.sp,
                         fontWeight = FontWeight.Bold,
                         modifier = Modifier.padding(
-                            horizontal = if (compactTile) 7.dp else 10.dp,
+                            horizontal = if (compactTile) 7.dp else 9.dp,
                             vertical = if (compactTile) 3.dp else 4.dp
                         )
                     )

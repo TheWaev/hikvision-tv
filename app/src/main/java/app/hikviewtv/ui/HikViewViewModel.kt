@@ -97,7 +97,12 @@ data class HikViewUiState(
         }
 }
 
-class HikViewViewModel(application: Application) : AndroidViewModel(application) {
+class HikViewViewModel internal constructor(
+    application: Application,
+    startBackgroundTasks: Boolean
+) : AndroidViewModel(application) {
+
+    constructor(application: Application) : this(application, startBackgroundTasks = true)
 
     private val store = ProfileStore(application)
     private val isapi = HikvisionIsapiClient()
@@ -109,36 +114,38 @@ class HikViewViewModel(application: Application) : AndroidViewModel(application)
     private var ptzStopJob: Job? = null
 
     init {
-        viewModelScope.launch {
-            val initial = store.stateFlow.first()
-            val active = initial.activeProfile
-            _uiState.update {
-                it.copy(
-                    profiles = initial.profiles,
-                    activeProfile = active,
-                    draftProfile = active ?: NvrProfile(),
-                    screen = if (active != null && active.host.isNotBlank()) {
-                        AppScreen.LiveGrid
-                    } else {
-                        AppScreen.Setup
-                    }
-                )
-            }
-            if (active != null && active.host.isNotBlank()) {
-                loadChannelsFor(active)
-            } else {
-                startSetupHelpers()
-            }
-        }
-
-        // Observe ongoing profile changes
-        viewModelScope.launch {
-            store.stateFlow.collect { stored ->
-                _uiState.update { state ->
-                    state.copy(
-                        profiles = stored.profiles,
-                        activeProfile = stored.activeProfile
+        if (startBackgroundTasks) {
+            viewModelScope.launch {
+                val initial = store.stateFlow.first()
+                val active = initial.activeProfile
+                _uiState.update {
+                    it.copy(
+                        profiles = initial.profiles,
+                        activeProfile = active,
+                        draftProfile = active ?: NvrProfile(),
+                        screen = if (active != null && active.host.isNotBlank()) {
+                            AppScreen.LiveGrid
+                        } else {
+                            AppScreen.Setup
+                        }
                     )
+                }
+                if (active != null && active.host.isNotBlank()) {
+                    loadChannelsFor(active)
+                } else {
+                    startSetupHelpers()
+                }
+            }
+
+            // Observe ongoing profile changes
+            viewModelScope.launch {
+                store.stateFlow.collect { stored ->
+                    _uiState.update { state ->
+                        state.copy(
+                            profiles = stored.profiles,
+                            activeProfile = stored.activeProfile
+                        )
+                    }
                 }
             }
         }

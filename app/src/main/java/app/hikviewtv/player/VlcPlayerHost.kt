@@ -10,6 +10,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
@@ -39,6 +40,12 @@ enum class StreamStatus {
     RECONNECTING,
     ERROR
 }
+
+/**
+ * Optional renderer override used strictly by Compose previews & multi-resolution UI screenshot tests
+ * so live camera screens can be inspected without native LibVLC binaries. Null in production.
+ */
+val LocalPreviewVideoRenderer = compositionLocalOf<(@Composable (rtspUrl: String, modifier: Modifier) -> Unit)?> { null }
 
 object VlcEngine {
     @Volatile
@@ -165,6 +172,16 @@ fun VlcVideoSurface(
     onStatusChanged: (StreamStatus) -> Unit = {},
     onErrorDetail: (String?) -> Unit = {}
 ) {
+    val previewRenderer = LocalPreviewVideoRenderer.current
+    if (previewRenderer != null) {
+        LaunchedEffect(rtspUrl) {
+            onErrorDetail(null)
+            onStatusChanged(StreamStatus.PLAYING)
+        }
+        previewRenderer(rtspUrl, modifier)
+        return
+    }
+
     val lifecycleOwner = LocalLifecycleOwner.current
     var isStarted by remember { mutableStateOf(lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) }
 

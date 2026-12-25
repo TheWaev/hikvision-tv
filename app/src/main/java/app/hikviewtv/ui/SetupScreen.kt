@@ -1,5 +1,6 @@
 package app.hikviewtv.ui
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -29,6 +30,7 @@ import androidx.compose.material.icons.filled.Router
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.WifiFind
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
@@ -43,6 +45,8 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.hikviewtv.nvr.formatAutoCycleSeconds
@@ -63,122 +67,137 @@ fun SetupScreen(
         modifier = Modifier
             .fillMaxSize()
             .background(TvPalette.Bg)
-            .padding(horizontal = 36.dp, vertical = 26.dp)
     ) {
-        // Header row
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
+        // Clean white top header bar with Hikvision Red accent line
+        Surface(
+            color = TvPalette.Surface,
+            shadowElevation = 2.dp,
+            modifier = Modifier.fillMaxWidth()
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                if (state.activeProfile != null && state.activeProfile.host.isNotBlank()) {
-                    TvPillButton(
-                        label = "Back to Live",
-                        icon = Icons.AutoMirrored.Filled.ArrowBack,
-                        onClick = { viewModel.openLiveGrid() }
-                    )
-                    Spacer(Modifier.width(16.dp))
-                }
-                Column {
-                    Text(
-                        text = "HikView TV Setup",
-                        color = TvPalette.TextPrimary,
-                        fontSize = 26.sp,
-                        fontWeight = FontWeight.Bold
-                    )
-                    Text(
-                        text = "Connect to your Hikvision NVR on the local network, VPN, or DDNS",
-                        color = TvPalette.TextSecondary,
-                        fontSize = 14.sp
-                    )
-                }
-            }
-
-            if (state.profiles.isNotEmpty()) {
-                TvPillButton(
-                    label = "New NVR",
-                    icon = Icons.Default.Add,
-                    onClick = { viewModel.createNewProfile() }
+            Column(modifier = Modifier.fillMaxWidth()) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(3.dp)
+                        .background(TvPalette.Accent)
                 )
-            }
-        }
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 24.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        if (state.activeProfile != null && state.activeProfile.host.isNotBlank()) {
+                            TvPillButton(
+                                label = "Back to Live",
+                                icon = Icons.AutoMirrored.Filled.ArrowBack,
+                                compact = true,
+                                onClick = { viewModel.openLiveGrid() }
+                            )
+                        }
+                        Column {
+                            Text(
+                                text = "HikView TV Setup",
+                                color = TvPalette.TextPrimary,
+                                fontSize = 20.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text(
+                                text = "Connect to your Hikvision NVR on LAN, VPN, or DDNS",
+                                color = TvPalette.TextSecondary,
+                                fontSize = 12.5.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
 
-        Spacer(Modifier.height(18.dp))
-
-        // Saved NVR profiles row (if user has 1+ saved)
-        if (state.profiles.isNotEmpty()) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = "Saved NVRs:",
-                    color = TvPalette.TextSecondary,
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.Medium
-                )
-                state.profiles.forEach { prof ->
-                    TvPillButton(
-                        label = "${prof.name} (${prof.host})",
-                        selected = prof.id == draft.id,
-                        onClick = { viewModel.openSetup(prof) }
-                    )
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        state.profiles.take(3).forEach { prof ->
+                            TvPillButton(
+                                label = prof.name,
+                                selected = prof.id == draft.id,
+                                compact = true,
+                                onClick = { viewModel.openSetup(prof) }
+                            )
+                        }
+                        if (state.profiles.isNotEmpty()) {
+                            TvPillButton(
+                                label = "New NVR",
+                                icon = Icons.Default.Add,
+                                compact = true,
+                                onClick = { viewModel.createNewProfile() }
+                            )
+                        }
+                    }
                 }
+                HorizontalDivider(thickness = 1.dp, color = TvPalette.Border)
             }
-            Spacer(Modifier.height(14.dp))
         }
 
         // Main two-column TV layout
         Row(
-            modifier = Modifier.weight(1f),
-            horizontalArrangement = Arrangement.spacedBy(24.dp)
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .padding(horizontal = 24.dp, vertical = 14.dp),
+            horizontalArrangement = Arrangement.spacedBy(16.dp)
         ) {
             // Left column: Phone QR Setup + Auto-discovered local NVRs
             Column(
                 modifier = Modifier
-                    .weight(0.42f)
+                    .weight(0.41f)
                     .fillMaxHeight()
                     .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(14.dp)
+                verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 // Phone QR setup card
                 Surface(
                     color = TvPalette.Surface,
-                    shape = RoundedCornerShape(14.dp),
+                    shape = RoundedCornerShape(12.dp),
+                    border = BorderStroke(1.dp, TvPalette.Border),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Row(
-                        modifier = Modifier.padding(16.dp),
+                        modifier = Modifier.padding(14.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(14.dp)
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
                         if (qrBitmap != null) {
                             Surface(
                                 color = Color.White,
-                                shape = RoundedCornerShape(10.dp)
+                                shape = RoundedCornerShape(8.dp),
+                                border = BorderStroke(1.dp, TvPalette.Border)
                             ) {
                                 Image(
                                     bitmap = qrBitmap.asImageBitmap(),
                                     contentDescription = "Phone setup QR code",
                                     modifier = Modifier
-                                        .size(124.dp)
-                                        .padding(6.dp)
+                                        .size(104.dp)
+                                        .padding(5.dp)
                                 )
                             }
                         } else {
                             Box(
                                 modifier = Modifier
-                                    .size(110.dp)
-                                    .background(TvPalette.SurfaceHigh, RoundedCornerShape(10.dp)),
+                                    .size(96.dp)
+                                    .background(TvPalette.SurfaceHigh, RoundedCornerShape(8.dp)),
                                 contentAlignment = Alignment.Center
                             ) {
                                 Icon(
                                     imageVector = Icons.Default.QrCode2,
                                     contentDescription = null,
                                     tint = TvPalette.TextSecondary,
-                                    modifier = Modifier.size(48.dp)
+                                    modifier = Modifier.size(40.dp)
                                 )
                             }
                         }
@@ -187,28 +206,36 @@ fun SetupScreen(
                             Text(
                                 text = "Quick Phone Setup",
                                 color = TvPalette.Accent,
-                                fontSize = 16.sp,
+                                fontSize = 15.sp,
                                 fontWeight = FontWeight.Bold
                             )
-                            Spacer(Modifier.height(4.dp))
+                            Spacer(Modifier.height(3.dp))
                             Text(
                                 text = if (state.phoneSetupUrl != null) {
-                                    "Scan with your phone on the same Wi-Fi to type NVR details easily:"
+                                    "Scan on the same Wi-Fi to enter NVR details from your phone:"
                                 } else {
                                     "Connect the TV to Wi-Fi or Ethernet to enable phone QR setup."
                                 },
                                 color = TvPalette.TextSecondary,
-                                fontSize = 13.sp,
-                                lineHeight = 18.sp
+                                fontSize = 12.sp,
+                                lineHeight = 16.sp
                             )
                             if (state.phoneSetupUrl != null) {
                                 Spacer(Modifier.height(6.dp))
-                                Text(
-                                    text = state.phoneSetupUrl,
-                                    color = TvPalette.TextPrimary,
-                                    fontSize = 14.sp,
-                                    fontWeight = FontWeight.SemiBold
-                                )
+                                Surface(
+                                    color = TvPalette.SurfaceHigh,
+                                    shape = RoundedCornerShape(6.dp)
+                                ) {
+                                    Text(
+                                        text = state.phoneSetupUrl,
+                                        color = TvPalette.TextPrimary,
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)
+                                    )
+                                }
                             }
                         }
                     }
@@ -217,11 +244,12 @@ fun SetupScreen(
                 // Auto-discovery card
                 Surface(
                     color = TvPalette.Surface,
-                    shape = RoundedCornerShape(14.dp),
+                    shape = RoundedCornerShape(12.dp),
+                    border = BorderStroke(1.dp, TvPalette.Border),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(
-                        modifier = Modifier.padding(16.dp),
+                        modifier = Modifier.padding(14.dp),
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         Row(
@@ -229,24 +257,32 @@ fun SetupScreen(
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .padding(end = 8.dp)
+                            ) {
                                 Icon(
                                     imageVector = Icons.Default.WifiFind,
                                     contentDescription = null,
                                     tint = TvPalette.Accent,
-                                    modifier = Modifier.size(20.dp)
+                                    modifier = Modifier.size(18.dp)
                                 )
-                                Spacer(Modifier.width(8.dp))
+                                Spacer(Modifier.width(7.dp))
                                 Text(
-                                    text = "NVRs on This Network",
+                                    text = "NVRs on Network",
                                     color = TvPalette.TextPrimary,
-                                    fontSize = 16.sp,
-                                    fontWeight = FontWeight.Bold
+                                    fontSize = 15.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
                                 )
                             }
                             TvPillButton(
                                 label = if (state.isScanningLan) "Scanning..." else "Scan",
                                 icon = Icons.Default.Search,
+                                compact = true,
                                 enabled = !state.isScanningLan,
                                 onClick = { viewModel.scanLocalNetwork() }
                             )
@@ -260,19 +296,19 @@ fun SetupScreen(
                                 CircularProgressIndicator(
                                     color = TvPalette.Accent,
                                     strokeWidth = 2.5.dp,
-                                    modifier = Modifier.size(18.dp)
+                                    modifier = Modifier.size(16.dp)
                                 )
                                 Text(
-                                    text = "Listening for Hikvision SADP and ONVIF devices...",
+                                    text = "Listening for Hikvision SADP and ONVIF...",
                                     color = TvPalette.TextSecondary,
-                                    fontSize = 13.sp
+                                    fontSize = 12.5.sp
                                 )
                             }
                         } else if (state.discoveredNvrs.isEmpty()) {
                             Text(
                                 text = "No NVRs answered yet. Press Scan, or enter the IP address on the right.",
                                 color = TvPalette.TextSecondary,
-                                fontSize = 13.sp
+                                fontSize = 12.5.sp
                             )
                         } else {
                             state.discoveredNvrs.forEach { nvr ->
@@ -285,7 +321,7 @@ fun SetupScreen(
                                     Row(
                                         modifier = Modifier
                                             .fillMaxWidth()
-                                            .padding(12.dp),
+                                            .padding(10.dp),
                                         verticalAlignment = Alignment.CenterVertically,
                                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                                     ) {
@@ -293,19 +329,23 @@ fun SetupScreen(
                                             imageVector = Icons.Default.Router,
                                             contentDescription = null,
                                             tint = TvPalette.Accent,
-                                            modifier = Modifier.size(22.dp)
+                                            modifier = Modifier.size(20.dp)
                                         )
                                         Column(modifier = Modifier.weight(1f)) {
                                             Text(
                                                 text = nvr.displayTitle,
                                                 color = TvPalette.TextPrimary,
-                                                fontSize = 15.sp,
-                                                fontWeight = FontWeight.SemiBold
+                                                fontSize = 14.sp,
+                                                fontWeight = FontWeight.SemiBold,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
                                             )
                                             Text(
                                                 text = "${nvr.ip}:${nvr.httpPort} • ${nvr.source}",
                                                 color = TvPalette.TextSecondary,
-                                                fontSize = 12.sp
+                                                fontSize = 12.sp,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
                                             )
                                         }
                                     }
@@ -316,224 +356,234 @@ fun SetupScreen(
                 }
             }
 
-            // Right column: Direct D-pad configuration form
+            // Right column: Direct D-pad configuration form with PINNED footer CTA bar
             Surface(
                 color = TvPalette.Surface,
-                shape = RoundedCornerShape(14.dp),
+                shape = RoundedCornerShape(12.dp),
+                border = BorderStroke(1.dp, TvPalette.Border),
                 modifier = Modifier
-                    .weight(0.58f)
+                    .weight(0.59f)
                     .fillMaxHeight()
             ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(20.dp)
-                        .verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        SetupTextField(
-                            value = draft.name,
-                            onValueChange = { v -> viewModel.updateDraft { it.copy(name = v) } },
-                            label = "NVR Name",
-                            placeholder = "e.g. House NVR",
-                            modifier = Modifier.weight(1f)
-                        )
-                        SetupTextField(
-                            value = draft.host,
-                            onValueChange = { v -> viewModel.updateDraft { it.copy(host = v) } },
-                            label = "IP Address or Hostname",
-                            placeholder = "e.g. 192.168.1.64",
-                            modifier = Modifier.weight(1.3f)
-                        )
-                    }
-
-                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        SetupTextField(
-                            value = draft.username,
-                            onValueChange = { v -> viewModel.updateDraft { it.copy(username = v) } },
-                            label = "Username",
-                            placeholder = "admin",
-                            modifier = Modifier.weight(1f)
-                        )
-                        SetupTextField(
-                            value = draft.password,
-                            onValueChange = { v -> viewModel.updateDraft { it.copy(password = v) } },
-                            label = "Password",
-                            placeholder = "NVR password",
-                            isPassword = true,
-                            modifier = Modifier.weight(1f)
-                        )
-                    }
-
-                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        SetupTextField(
-                            value = draft.httpPort.toString(),
-                            onValueChange = { v ->
-                                val num = v.filter { it.isDigit() }.toIntOrNull()
-                                if (num != null) viewModel.updateDraft { it.copy(httpPort = num.coerceIn(1, 65535)) }
-                            },
-                            label = "HTTP Port",
-                            placeholder = "80",
-                            keyboardType = KeyboardType.Number,
-                            modifier = Modifier.weight(1f)
-                        )
-                        SetupTextField(
-                            value = draft.rtspPort.toString(),
-                            onValueChange = { v ->
-                                val num = v.filter { it.isDigit() }.toIntOrNull()
-                                if (num != null) viewModel.updateDraft { it.copy(rtspPort = num.coerceIn(1, 65535)) }
-                            },
-                            label = "RTSP Port",
-                            placeholder = "554",
-                            keyboardType = KeyboardType.Number,
-                            modifier = Modifier.weight(1f)
-                        )
-                        SetupTextField(
-                            value = draft.fallbackChannelCount.toString(),
-                            onValueChange = { v ->
-                                val num = v.filter { it.isDigit() }.toIntOrNull()
-                                if (num != null) viewModel.updateDraft { it.copy(fallbackChannelCount = num.coerceIn(1, 32)) }
-                            },
-                            label = "Fallback Cams",
-                            placeholder = "4",
-                            keyboardType = KeyboardType.Number,
-                            modifier = Modifier.weight(1f)
-                        )
-                    }
-
-                    // Toggle pills (TCP / HTTPS / Full-screen stream quality)
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        verticalAlignment = Alignment.CenterVertically
+                Column(modifier = Modifier.fillMaxSize()) {
+                    // Scrollable fields area
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 12.dp)
+                            .verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(9.dp)
                     ) {
-                        TvPillButton(
-                            label = if (draft.useTcpTransport) "RTSP: TCP" else "RTSP: UDP",
-                            selected = draft.useTcpTransport,
-                            onClick = { viewModel.updateDraft { it.copy(useTcpTransport = !it.useTcpTransport) } }
-                        )
-                        TvPillButton(
-                            label = if (draft.useHttps) "Login: HTTPS" else "Login: HTTP",
-                            selected = draft.useHttps,
-                            onClick = {
-                                viewModel.updateDraft {
-                                    val nextHttps = !it.useHttps
-                                    val nextPort = when {
-                                        nextHttps && it.httpPort == 80 -> 443
-                                        !nextHttps && it.httpPort == 443 -> 80
-                                        else -> it.httpPort
-                                    }
-                                    it.copy(useHttps = nextHttps, httpPort = nextPort)
-                                }
-                            }
-                        )
-                        TvPillButton(
-                            label = if (draft.preferSubStreamInFullScreen) "Full Screen: SD (Fast)" else "Full Screen: HD",
-                            selected = draft.preferSubStreamInFullScreen,
-                            onClick = {
-                                viewModel.updateDraft {
-                                    it.copy(preferSubStreamInFullScreen = !it.preferSubStreamInFullScreen)
-                                }
-                            }
-                        )
-                    }
-
-                    // Floating PiP toggles
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        TvPillButton(
-                            label = "PiP Corner: ${draft.pipCorner.label}",
-                            compact = true,
-                            onClick = {
-                                viewModel.updateDraft { it.copy(pipCorner = it.pipCorner.next()) }
-                            }
-                        )
-                        TvPillButton(
-                            label = "PiP Size: ${draft.pipSize.label}",
-                            compact = true,
-                            onClick = {
-                                viewModel.updateDraft { it.copy(pipSize = it.pipSize.next()) }
-                            }
-                        )
-                    }
-
-                    // Multi-page grid auto-cycle toggles
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        TvPillButton(
-                            label = if (draft.autoCycleEnabled) "Auto-Cycle: On" else "Auto-Cycle: Off",
-                            selected = draft.autoCycleEnabled,
-                            compact = true,
-                            onClick = {
-                                viewModel.updateDraft { it.copy(autoCycleEnabled = !it.autoCycleEnabled) }
-                            }
-                        )
-                        TvPillButton(
-                            label = "Cycle Time: ${formatAutoCycleSeconds(draft.autoCycleIntervalSeconds)}",
-                            compact = true,
-                            onClick = {
-                                viewModel.updateDraft {
-                                    it.copy(autoCycleIntervalSeconds = nextAutoCyclePreset(it.autoCycleIntervalSeconds))
-                                }
-                            }
-                        )
-                    }
-
-                    // Status banner
-                    if (state.testStatusMessage != null) {
-                        val bannerColor = if (state.testStatusIsError) {
-                            TvPalette.DangerRed.copy(alpha = 0.2f)
-                        } else {
-                            TvPalette.LiveGreen.copy(alpha = 0.2f)
+                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            SetupTextField(
+                                value = draft.name,
+                                onValueChange = { v -> viewModel.updateDraft { it.copy(name = v) } },
+                                label = "NVR Name",
+                                placeholder = "e.g. House NVR",
+                                modifier = Modifier.weight(1f)
+                            )
+                            SetupTextField(
+                                value = draft.host,
+                                onValueChange = { v -> viewModel.updateDraft { it.copy(host = v) } },
+                                label = "IP Address or Hostname",
+                                placeholder = "e.g. 192.168.1.64",
+                                modifier = Modifier.weight(1.25f)
+                            )
                         }
-                        val textColor = if (state.testStatusIsError) Color(0xFFFCA5A5) else Color(0xFF86EFAC)
-                        Surface(
-                            color = bannerColor,
-                            shape = RoundedCornerShape(10.dp),
-                            modifier = Modifier.fillMaxWidth()
+
+                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            SetupTextField(
+                                value = draft.username,
+                                onValueChange = { v -> viewModel.updateDraft { it.copy(username = v) } },
+                                label = "Username",
+                                placeholder = "admin",
+                                modifier = Modifier.weight(1f)
+                            )
+                            SetupTextField(
+                                value = draft.password,
+                                onValueChange = { v -> viewModel.updateDraft { it.copy(password = v) } },
+                                label = "Password",
+                                placeholder = "NVR password",
+                                isPassword = true,
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+
+                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            SetupTextField(
+                                value = draft.httpPort.toString(),
+                                onValueChange = { v ->
+                                    val num = v.filter { it.isDigit() }.toIntOrNull()
+                                    if (num != null) viewModel.updateDraft { it.copy(httpPort = num.coerceIn(1, 65535)) }
+                                },
+                                label = "HTTP Port",
+                                placeholder = "80",
+                                keyboardType = KeyboardType.Number,
+                                modifier = Modifier.weight(1f)
+                            )
+                            SetupTextField(
+                                value = draft.rtspPort.toString(),
+                                onValueChange = { v ->
+                                    val num = v.filter { it.isDigit() }.toIntOrNull()
+                                    if (num != null) viewModel.updateDraft { it.copy(rtspPort = num.coerceIn(1, 65535)) }
+                                },
+                                label = "RTSP Port",
+                                placeholder = "554",
+                                keyboardType = KeyboardType.Number,
+                                modifier = Modifier.weight(1f)
+                            )
+                            SetupTextField(
+                                value = draft.fallbackChannelCount.toString(),
+                                onValueChange = { v ->
+                                    val num = v.filter { it.isDigit() }.toIntOrNull()
+                                    if (num != null) viewModel.updateDraft { it.copy(fallbackChannelCount = num.coerceIn(1, 32)) }
+                                },
+                                label = "Fallback Cams",
+                                placeholder = "4",
+                                keyboardType = KeyboardType.Number,
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+
+                        // Transport & stream quality toggles
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Text(
-                                text = state.testStatusMessage,
-                                color = textColor,
-                                fontSize = 14.sp,
-                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
+                            TvPillButton(
+                                label = if (draft.useTcpTransport) "RTSP: TCP" else "RTSP: UDP",
+                                selected = draft.useTcpTransport,
+                                compact = true,
+                                onClick = { viewModel.updateDraft { it.copy(useTcpTransport = !it.useTcpTransport) } }
+                            )
+                            TvPillButton(
+                                label = if (draft.useHttps) "Login: HTTPS" else "Login: HTTP",
+                                selected = draft.useHttps,
+                                compact = true,
+                                onClick = {
+                                    viewModel.updateDraft {
+                                        val nextHttps = !it.useHttps
+                                        val nextPort = when {
+                                            nextHttps && it.httpPort == 80 -> 443
+                                            !nextHttps && it.httpPort == 443 -> 80
+                                            else -> it.httpPort
+                                        }
+                                        it.copy(useHttps = nextHttps, httpPort = nextPort)
+                                    }
+                                }
+                            )
+                            TvPillButton(
+                                label = if (draft.preferSubStreamInFullScreen) "Full: SD" else "Full: HD",
+                                selected = draft.preferSubStreamInFullScreen,
+                                compact = true,
+                                onClick = {
+                                    viewModel.updateDraft {
+                                        it.copy(preferSubStreamInFullScreen = !it.preferSubStreamInFullScreen)
+                                    }
+                                }
+                            )
+                        }
+
+                        // Floating PiP toggles
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            TvPillButton(
+                                label = "PiP: ${draft.pipCorner.label}",
+                                compact = true,
+                                onClick = {
+                                    viewModel.updateDraft { it.copy(pipCorner = it.pipCorner.next()) }
+                                }
+                            )
+                            TvPillButton(
+                                label = "Size: ${draft.pipSize.label}",
+                                compact = true,
+                                onClick = {
+                                    viewModel.updateDraft { it.copy(pipSize = it.pipSize.next()) }
+                                }
+                            )
+                            TvPillButton(
+                                label = if (draft.autoCycleEnabled) "Cycle: On" else "Cycle: Off",
+                                selected = draft.autoCycleEnabled,
+                                compact = true,
+                                onClick = {
+                                    viewModel.updateDraft { it.copy(autoCycleEnabled = !it.autoCycleEnabled) }
+                                }
+                            )
+                            TvPillButton(
+                                label = formatAutoCycleSeconds(draft.autoCycleIntervalSeconds),
+                                compact = true,
+                                onClick = {
+                                    viewModel.updateDraft {
+                                        it.copy(autoCycleIntervalSeconds = nextAutoCyclePreset(it.autoCycleIntervalSeconds))
+                                    }
+                                }
                             )
                         }
                     }
 
-                    Spacer(Modifier.height(4.dp))
-
-                    // Action buttons
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        verticalAlignment = Alignment.CenterVertically
+                    // Pinned status + action footer (always visible at 720p, 1080p, and 4K without scrolling)
+                    HorizontalDivider(thickness = 1.dp, color = TvPalette.Border)
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(TvPalette.Bg.copy(alpha = 0.6f))
+                            .padding(horizontal = 16.dp, vertical = 10.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        TvPillButton(
-                            label = if (state.isTestingConnection) "Testing..." else "Test Connection",
-                            icon = Icons.Default.CheckCircle,
-                            enabled = !state.isTestingConnection && draft.host.isNotBlank(),
-                            onClick = { viewModel.testDraftConnection() }
-                        )
-                        TvPillButton(
-                            label = "Save & View Cameras",
-                            icon = Icons.Default.PlayArrow,
-                            primary = true,
-                            enabled = draft.host.isNotBlank(),
-                            onClick = { viewModel.saveDraftAndConnect() }
-                        )
-                        Spacer(Modifier.weight(1f))
-                        if (state.profiles.any { it.id == draft.id }) {
+                        if (state.testStatusMessage != null) {
+                            val bannerBg = if (state.testStatusIsError) Color(0xFFFDECEC) else Color(0xFFECFDF3)
+                            val bannerBorder = if (state.testStatusIsError) TvPalette.DangerRed.copy(alpha = 0.4f) else TvPalette.LiveGreen.copy(alpha = 0.4f)
+                            val textColor = if (state.testStatusIsError) TvPalette.AccentDark else TvPalette.LiveGreen
+                            Surface(
+                                color = bannerBg,
+                                shape = RoundedCornerShape(8.dp),
+                                border = BorderStroke(1.dp, bannerBorder),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text(
+                                    text = state.testStatusMessage,
+                                    color = textColor,
+                                    fontSize = 12.5.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                                )
+                            }
+                        }
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
                             TvPillButton(
-                                label = "Remove",
-                                icon = Icons.Default.Delete,
-                                danger = true,
-                                onClick = { viewModel.deleteProfile(draft.id) }
+                                label = if (state.isTestingConnection) "Testing..." else "Test Connection",
+                                icon = Icons.Default.CheckCircle,
+                                compact = true,
+                                enabled = !state.isTestingConnection,
+                                onClick = { viewModel.testDraftConnection() }
                             )
+                            TvPillButton(
+                                label = "Save & View Cameras",
+                                icon = Icons.Default.PlayArrow,
+                                primary = true,
+                                compact = true,
+                                onClick = { viewModel.saveDraftAndConnect() }
+                            )
+                            Spacer(Modifier.weight(1f))
+                            if (state.profiles.any { it.id == draft.id }) {
+                                TvPillButton(
+                                    label = "Remove",
+                                    icon = Icons.Default.Delete,
+                                    danger = true,
+                                    compact = true,
+                                    onClick = { viewModel.deleteProfile(draft.id) }
+                                )
+                            }
                         }
                     }
                 }
@@ -555,20 +605,20 @@ private fun SetupTextField(
     OutlinedTextField(
         value = value,
         onValueChange = onValueChange,
-        label = { Text(label, fontSize = 13.sp) },
-        placeholder = { Text(placeholder, color = TvPalette.TextSecondary.copy(alpha = 0.6f)) },
+        label = { Text(label, fontSize = 12.sp) },
+        placeholder = { Text(placeholder, color = TvPalette.TextSecondary.copy(alpha = 0.65f), fontSize = 13.sp) },
         singleLine = true,
-        visualTransformation = if (isPassword) PasswordVisualTransformation() else androidx.compose.ui.text.input.VisualTransformation.None,
+        visualTransformation = if (isPassword) PasswordVisualTransformation() else VisualTransformation.None,
         keyboardOptions = KeyboardOptions(keyboardType = keyboardType),
         colors = OutlinedTextFieldDefaults.colors(
             focusedBorderColor = TvPalette.Accent,
-            unfocusedBorderColor = TvPalette.Border,
+            unfocusedBorderColor = TvPalette.BorderStrong,
             focusedLabelColor = TvPalette.Accent,
             unfocusedLabelColor = TvPalette.TextSecondary,
             focusedTextColor = TvPalette.TextPrimary,
             unfocusedTextColor = TvPalette.TextPrimary,
             cursorColor = TvPalette.Accent,
-            focusedContainerColor = TvPalette.Bg,
+            focusedContainerColor = TvPalette.Surface,
             unfocusedContainerColor = TvPalette.Bg
         ),
         modifier = modifier

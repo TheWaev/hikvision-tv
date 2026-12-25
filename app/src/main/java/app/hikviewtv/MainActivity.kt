@@ -192,13 +192,14 @@ class MainActivity : ComponentActivity() {
                             Box(
                                 modifier = Modifier
                                     .fillMaxSize()
-                                    .background(Color.Black.copy(alpha = 0.78f)),
+                                    .background(Color.Black.copy(alpha = 0.56f)),
                                 contentAlignment = Alignment.Center
                             ) {
                                 Surface(
                                     color = TvPalette.Surface,
-                                    shape = RoundedCornerShape(16.dp),
-                                    border = BorderStroke(1.5.dp, TvPalette.Accent.copy(alpha = 0.6f)),
+                                    shape = RoundedCornerShape(14.dp),
+                                    border = BorderStroke(1.5.dp, TvPalette.BorderStrong),
+                                    shadowElevation = 10.dp,
                                     modifier = Modifier
                                         .widthIn(max = 640.dp)
                                         .padding(32.dp)

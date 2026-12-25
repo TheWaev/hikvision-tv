@@ -148,25 +148,25 @@ class PhoneSetupServer(
 <meta name="viewport" content="width=device-width, initial-scale=1"/>
 <title>HikView TV Setup</title>
 <style>
-  body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background:#0A0E17; color:#F1F5F9; margin:0; padding:18px; }
+  body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background:#F4F5F7; color:#14181F; margin:0; padding:18px; }
   .wrap { max-width:480px; margin:0 auto; }
-  h1 { font-size:22px; margin:0 0 6px; color:#38BDF8; }
-  p { color:#94A3B8; font-size:14px; margin:0 0 18px; }
-  .card { background:#131C2E; border:1px solid #24324B; border-radius:14px; padding:16px; margin-bottom:16px; }
-  h3 { margin:0 0 10px; font-size:15px; color:#E2E8F0; }
-  label { display:block; font-size:13px; color:#94A3B8; margin:12px 0 4px; }
+  h1 { font-size:22px; margin:0 0 6px; color:#D71820; }
+  p { color:#525866; font-size:14px; margin:0 0 18px; }
+  .card { background:#FFFFFF; border:1px solid #D5DCE6; border-radius:14px; padding:16px; margin-bottom:16px; box-shadow:0 1px 3px rgba(15,23,42,0.06); }
+  h3 { margin:0 0 10px; font-size:15px; color:#14181F; }
+  label { display:block; font-size:13px; color:#525866; font-weight:600; margin:12px 0 4px; }
   input[type=text], input[type=password], input[type=number] {
     width:100%; box-sizing:border-box; padding:11px 12px; border-radius:10px;
-    border:1px solid #334155; background:#0B1220; color:#F8FAFC; font-size:16px;
+    border:1px solid #C8D1DE; background:#F8FAFC; color:#14181F; font-size:16px;
   }
   .row { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
-  .check { display:flex; align-items:center; gap:10px; margin-top:14px; font-size:14px; color:#E2E8F0; }
-  .btn { width:100%; margin-top:18px; padding:14px; border:none; border-radius:12px;
-    background:#38BDF8; color:#04121F; font-weight:700; font-size:16px; cursor:pointer; }
+  .check { display:flex; align-items:center; gap:10px; margin-top:14px; font-size:14px; color:#14181F; font-weight:500; }
+  .btn { width:100%; margin-top:18px; padding:14px; border:none; border-radius:10px;
+    background:#D71820; color:#FFFFFF; font-weight:700; font-size:16px; cursor:pointer; }
   .chips { display:flex; flex-direction:column; gap:8px; }
-  .chip { text-align:left; background:#0F1A2E; border:1px solid #38BDF8; color:#F8FAFC;
+  .chip { text-align:left; background:#FDECEC; border:1px solid #D71820; color:#14181F;
     border-radius:10px; padding:10px 12px; cursor:pointer; font-size:14px; }
-  .chip span { color:#94A3B8; font-size:12px; }
+  .chip span { color:#525866; font-size:12px; }
 </style>
 <script>
   function fillNvr(ip, port, title) {
@@ -226,11 +226,11 @@ class PhoneSetupServer(
 <meta name="viewport" content="width=device-width, initial-scale=1"/>
 <title>Sent to TV</title>
 <style>
-  body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background:#0A0E17; color:#F1F5F9; margin:0; padding:32px 18px; text-align:center; }
-  .box { max-width:420px; margin:40px auto; background:#131C2E; border:1px solid #22C55E; border-radius:16px; padding:24px; }
-  h1 { color:#4ADE80; margin:0 0 10px; font-size:22px; }
-  p { color:#CBD5E1; font-size:15px; line-height:1.5; }
-  a { display:inline-block; margin-top:16px; color:#38BDF8; text-decoration:none; font-weight:600; }
+  body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background:#F4F5F7; color:#14181F; margin:0; padding:32px 18px; text-align:center; }
+  .box { max-width:420px; margin:40px auto; background:#FFFFFF; border:1.5px solid #15803D; border-radius:16px; padding:24px; box-shadow:0 2px 8px rgba(15,23,42,0.08); }
+  h1 { color:#15803D; margin:0 0 10px; font-size:22px; }
+  p { color:#525866; font-size:15px; line-height:1.5; }
+  a { display:inline-block; margin-top:16px; color:#D71820; text-decoration:none; font-weight:700; }
 </style>
 </head>
 <body>

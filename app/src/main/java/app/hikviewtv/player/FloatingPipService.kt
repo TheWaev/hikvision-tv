@@ -206,7 +206,7 @@ class FloatingPipService : Service() {
             background = GradientDrawable().apply {
                 setColor(Color.BLACK)
                 cornerRadius = radiusPx
-                setStroke(dpToPx(2), Color.parseColor("#38BDF8"))
+                setStroke(dpToPx(2), Color.parseColor("#D71820"))
             }
             outlineProvider = object : ViewOutlineProvider() {
                 override fun getOutline(view: View, outline: Outline) {
