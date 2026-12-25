@@ -1,0 +1,74 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="320dp"
+    android:height="180dp"
+    android:viewportWidth="320"
+    android:viewportHeight="180">
+
+    <!-- Deep slate gradient background -->
+    <path android:pathData="M0,0h320v180h-320z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:endX="320"
+                android:endY="180"
+                android:startX="0"
+                android:startY="0"
+                android:type="linear">
+                <item android:color="#0F172A" android:offset="0" />
+                <item android:color="#1E293B" android:offset="0.6" />
+                <item android:color="#0B1324" android:offset="1" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- Subtle top accent bar -->
+    <path
+        android:fillColor="#38BDF8"
+        android:pathData="M0,0h320v5h-320z" />
+
+    <!-- Outer camera lens ring -->
+    <path
+        android:fillColor="#1E3A5F"
+        android:pathData="M110,90m-42,0a42,42 0,1 1,84 0a42,42 0,1 1,-84 0" />
+    <path
+        android:fillColor="#0A0E17"
+        android:pathData="M110,90m-32,0a32,32 0,1 1,64 0a32,32 0,1 1,-64 0" />
+    <path
+        android:fillColor="#38BDF8"
+        android:pathData="M110,90m-22,0a22,22 0,1 1,44 0a22,22 0,1 1,-44 0" />
+    <path
+        android:fillColor="#0F172A"
+        android:pathData="M110,90m-12,0a12,12 0,1 1,24 0a12,12 0,1 1,-24 0" />
+    <!-- Lens glint -->
+    <path
+        android:fillColor="#E0F2FE"
+        android:pathData="M101,81m-4,0a4,4 0,1 1,8 0a4,4 0,1 1,-8 0" />
+
+    <!-- Live indicator dot -->
+    <path
+        android:fillColor="#22C55E"
+        android:pathData="M174,70m-6,0a6,6 0,1 1,12 0a6,6 0,1 1,-12 0" />
+
+    <!-- Stylized 2x2 grid emblem on right -->
+    <path
+        android:fillColor="#38BDF8"
+        android:pathData="M192,60h28v20h-28z" />
+    <path
+        android:fillColor="#64748B"
+        android:pathData="M226,60h28v20h-28z" />
+    <path
+        android:fillColor="#64748B"
+        android:pathData="M192,86h28v20h-28z" />
+    <path
+        android:fillColor="#94A3B8"
+        android:pathData="M226,86h28v20h-28z" />
+
+    <!-- Bottom indicator line -->
+    <path
+        android:fillColor="#38BDF8"
+        android:pathData="M168,122h86v6h-86z" />
+    <path
+        android:fillColor="#94A3B8"
+        android:pathData="M168,134h56v4h-56z" />
+</vector>

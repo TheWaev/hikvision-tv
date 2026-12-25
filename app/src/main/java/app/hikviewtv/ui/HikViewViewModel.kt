@@ -1,0 +1,475 @@
+package app.hikviewtv.ui
+
+import android.app.Application
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import app.hikviewtv.nvr.CameraChannel
+import app.hikviewtv.nvr.ConnectionTestResult
+import app.hikviewtv.nvr.DeviceInfo
+import app.hikviewtv.nvr.DiscoveredNvr
+import app.hikviewtv.nvr.GridLayout
+import app.hikviewtv.nvr.HikvisionIsapiClient
+import app.hikviewtv.nvr.LanDiscovery
+import app.hikviewtv.nvr.NvrProfile
+import app.hikviewtv.nvr.ProfileStore
+import app.hikviewtv.nvr.RecordingClip
+import app.hikviewtv.setup.PhoneSetupServer
+import app.hikviewtv.setup.QrCodeGenerator
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import java.time.LocalDate
+
+sealed class AppScreen {
+    data object Loading : AppScreen()
+    data object Setup : AppScreen()
+    data object LiveGrid : AppScreen()
+    data class FullScreen(val channelIndex: Int) : AppScreen()
+    data class Playback(val channelId: Int) : AppScreen()
+}
+
+data class HikViewUiState(
+    val screen: AppScreen = AppScreen.Loading,
+    val profiles: List<NvrProfile> = emptyList(),
+    val activeProfile: NvrProfile? = null,
+    val deviceInfo: DeviceInfo? = null,
+    val channels: List<CameraChannel> = emptyList(),
+    val isLoadingChannels: Boolean = false,
+    val channelError: String? = null,
+    val gridPage: Int = 0,
+    val streamRefreshNonce: Int = 0,
+    // Setup state
+    val draftProfile: NvrProfile = NvrProfile(),
+    val isScanningLan: Boolean = false,
+    val discoveredNvrs: List<DiscoveredNvr> = emptyList(),
+    val isTestingConnection: Boolean = false,
+    val testStatusMessage: String? = null,
+    val testStatusIsError: Boolean = false,
+    val phoneSetupUrl: String? = null,
+    // Playback state
+    val playbackDate: LocalDate = LocalDate.now(),
+    val playbackChannelId: Int = 1,
+    val isSearchingRecordings: Boolean = false,
+    val recordings: List<RecordingClip> = emptyList(),
+    val playbackError: String? = null,
+    val selectedClip: RecordingClip? = null
+)
+
+class HikViewViewModel(application: Application) : AndroidViewModel(application) {
+
+    private val store = ProfileStore(application)
+    private val isapi = HikvisionIsapiClient()
+
+    private val _uiState = MutableStateFlow(HikViewUiState())
+    val uiState: StateFlow<HikViewUiState> = _uiState.asStateFlow()
+
+    private var phoneSetupServer: PhoneSetupServer? = null
+    private var ptzStopJob: Job? = null
+
+    init {
+        viewModelScope.launch {
+            val initial = store.stateFlow.first()
+            val active = initial.activeProfile
+            _uiState.update {
+                it.copy(
+                    profiles = initial.profiles,
+                    activeProfile = active,
+                    draftProfile = active ?: NvrProfile(),
+                    screen = if (active != null && active.host.isNotBlank()) {
+                        AppScreen.LiveGrid
+                    } else {
+                        AppScreen.Setup
+                    }
+                )
+            }
+            if (active != null && active.host.isNotBlank()) {
+                loadChannelsFor(active)
+            } else {
+                startSetupHelpers()
+            }
+        }
+
+        // Observe ongoing profile changes
+        viewModelScope.launch {
+            store.stateFlow.collect { stored ->
+                _uiState.update { state ->
+                    state.copy(
+                        profiles = stored.profiles,
+                        activeProfile = stored.activeProfile
+                    )
+                }
+            }
+        }
+    }
+
+    override fun onCleared() {
+        stopPhoneSetupServer()
+        super.onCleared()
+    }
+
+    fun openSetup(profileToEdit: NvrProfile? = _uiState.value.activeProfile) {
+        _uiState.update {
+            it.copy(
+                screen = AppScreen.Setup,
+                draftProfile = profileToEdit ?: NvrProfile(),
+                testStatusMessage = null,
+                testStatusIsError = false
+            )
+        }
+        startSetupHelpers()
+    }
+
+    fun createNewProfile() {
+        _uiState.update {
+            it.copy(
+                screen = AppScreen.Setup,
+                draftProfile = NvrProfile(name = "NVR ${it.profiles.size + 1}"),
+                testStatusMessage = null,
+                testStatusIsError = false
+            )
+        }
+        startSetupHelpers()
+    }
+
+    fun openLiveGrid() {
+        stopPhoneSetupServer()
+        _uiState.update { it.copy(screen = AppScreen.LiveGrid) }
+    }
+
+    fun openFullScreen(channelIndex: Int) {
+        val channels = _uiState.value.channels
+        if (channels.isEmpty()) return
+        val safeIdx = channelIndex.coerceIn(0, channels.lastIndex)
+        stopPhoneSetupServer()
+        _uiState.update { it.copy(screen = AppScreen.FullScreen(safeIdx)) }
+    }
+
+    fun openChannelByNumber(channelNumber: Int) {
+        val channels = _uiState.value.channels
+        val idx = channels.indexOfFirst { it.id == channelNumber }
+            .takeIf { it >= 0 }
+            ?: (channelNumber - 1).takeIf { it in channels.indices }
+            ?: return
+        openFullScreen(idx)
+    }
+
+    fun stepFullScreenChannel(delta: Int) {
+        val current = _uiState.value.screen as? AppScreen.FullScreen ?: return
+        val channels = _uiState.value.channels
+        if (channels.isEmpty()) return
+        val next = (current.channelIndex + delta + channels.size) % channels.size
+        _uiState.update { it.copy(screen = AppScreen.FullScreen(next)) }
+    }
+
+    fun openPlayback(channelId: Int? = null) {
+        stopPhoneSetupServer()
+        val chosenChannelId = channelId
+            ?: _uiState.value.channels.firstOrNull()?.id
+            ?: 1
+        _uiState.update {
+            it.copy(
+                screen = AppScreen.Playback(chosenChannelId),
+                playbackChannelId = chosenChannelId,
+                playbackDate = LocalDate.now(),
+                selectedClip = null,
+                playbackError = null
+            )
+        }
+        searchRecordings()
+    }
+
+    fun selectPlaybackChannel(channelId: Int) {
+        _uiState.update {
+            it.copy(
+                screen = AppScreen.Playback(channelId),
+                playbackChannelId = channelId,
+                selectedClip = null
+            )
+        }
+        searchRecordings()
+    }
+
+    fun selectPlaybackDate(date: LocalDate) {
+        _uiState.update {
+            it.copy(
+                playbackDate = date,
+                selectedClip = null
+            )
+        }
+        searchRecordings()
+    }
+
+    fun selectRecordingClip(clip: RecordingClip?) {
+        _uiState.update { it.copy(selectedClip = clip) }
+    }
+
+    fun searchRecordings() {
+        val profile = _uiState.value.activeProfile ?: return
+        val channelId = _uiState.value.playbackChannelId
+        val channel = _uiState.value.channels.firstOrNull { it.id == channelId }
+            ?: CameraChannel(id = channelId, name = "Camera $channelId")
+        val date = _uiState.value.playbackDate
+
+        viewModelScope.launch {
+            _uiState.update {
+                it.copy(
+                    isSearchingRecordings = true,
+                    playbackError = null,
+                    recordings = emptyList()
+                )
+            }
+            val result = isapi.searchRecordings(profile, channel, date)
+            result.fold(
+                onSuccess = { clips ->
+                    _uiState.update {
+                        it.copy(
+                            isSearchingRecordings = false,
+                            recordings = clips,
+                            selectedClip = clips.firstOrNull(),
+                            playbackError = if (clips.isEmpty()) {
+                                "No recordings found for ${channel.name} on $date."
+                            } else null
+                        )
+                    }
+                },
+                onFailure = { err ->
+                    _uiState.update {
+                        it.copy(
+                            isSearchingRecordings = false,
+                            playbackError = err.message ?: "Could not search recordings."
+                        )
+                    }
+                }
+            )
+        }
+    }
+
+    fun updateDraft(transform: (NvrProfile) -> NvrProfile) {
+        _uiState.update { it.copy(draftProfile = transform(it.draftProfile)) }
+    }
+
+    fun applyDiscoveredNvr(nvr: DiscoveredNvr) {
+        _uiState.update { state ->
+            state.copy(
+                draftProfile = state.draftProfile.copy(
+                    name = if (state.draftProfile.name.isBlank() || state.draftProfile.name == "Hikvision NVR") {
+                        nvr.displayTitle
+                    } else state.draftProfile.name,
+                    host = nvr.ip,
+                    httpPort = nvr.httpPort
+                ),
+                testStatusMessage = "Selected ${nvr.displayTitle} (${nvr.ip}). Enter password and connect.",
+                testStatusIsError = false
+            )
+        }
+    }
+
+    fun scanLocalNetwork() {
+        viewModelScope.launch {
+            _uiState.update { it.copy(isScanningLan = true) }
+            val found = LanDiscovery.discover(getApplication(), timeoutMs = 3_000L)
+            _uiState.update {
+                it.copy(
+                    isScanningLan = false,
+                    discoveredNvrs = found
+                )
+            }
+        }
+    }
+
+    fun testDraftConnection() {
+        val draft = _uiState.value.draftProfile
+        viewModelScope.launch {
+            _uiState.update {
+                it.copy(
+                    isTestingConnection = true,
+                    testStatusMessage = "Connecting to ${draft.host}...",
+                    testStatusIsError = false
+                )
+            }
+            when (val res = isapi.testConnection(draft)) {
+                is ConnectionTestResult.Success -> {
+                    _uiState.update {
+                        it.copy(
+                            isTestingConnection = false,
+                            deviceInfo = res.deviceInfo,
+                            testStatusMessage = "Connected to ${res.deviceInfo.model} (${res.channelCount} cameras found).",
+                            testStatusIsError = false
+                        )
+                    }
+                }
+                is ConnectionTestResult.Failure -> {
+                    _uiState.update {
+                        it.copy(
+                            isTestingConnection = false,
+                            testStatusMessage = res.userMessage,
+                            testStatusIsError = true
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    fun saveDraftAndConnect(overrideProfile: NvrProfile? = null) {
+        val toSave = (overrideProfile ?: _uiState.value.draftProfile).let {
+            it.copy(
+                name = it.name.trim().ifBlank { "Hikvision NVR" },
+                host = it.host.trim(),
+                username = it.username.trim().ifBlank { "admin" }
+            )
+        }
+        if (toSave.host.isBlank()) {
+            _uiState.update {
+                it.copy(
+                    testStatusMessage = "Please enter the NVR IP address or hostname.",
+                    testStatusIsError = true
+                )
+            }
+            return
+        }
+
+        viewModelScope.launch {
+            store.saveProfile(toSave, makeActive = true)
+            stopPhoneSetupServer()
+            _uiState.update {
+                it.copy(
+                    activeProfile = toSave,
+                    draftProfile = toSave,
+                    gridPage = 0,
+                    screen = AppScreen.LiveGrid
+                )
+            }
+            loadChannelsFor(toSave)
+        }
+    }
+
+    fun switchProfile(profile: NvrProfile) {
+        viewModelScope.launch {
+            store.setActiveProfile(profile.id)
+            stopPhoneSetupServer()
+            _uiState.update {
+                it.copy(
+                    activeProfile = profile,
+                    draftProfile = profile,
+                    gridPage = 0,
+                    screen = AppScreen.LiveGrid
+                )
+            }
+            loadChannelsFor(profile)
+        }
+    }
+
+    fun deleteProfile(profileId: String) {
+        viewModelScope.launch {
+            store.deleteProfile(profileId)
+            val remaining = store.stateFlow.first()
+            val nextActive = remaining.activeProfile
+            if (nextActive == null) {
+                openSetup(NvrProfile())
+            } else {
+                _uiState.update { it.copy(draftProfile = nextActive) }
+            }
+        }
+    }
+
+    fun setGridLayout(layout: GridLayout) {
+        viewModelScope.launch {
+            store.updateActiveGridLayout(layout)
+            _uiState.update { state ->
+                state.copy(
+                    activeProfile = state.activeProfile?.copy(gridLayout = layout),
+                    gridPage = 0
+                )
+            }
+        }
+    }
+
+    fun stepGridPage(delta: Int) {
+        val state = _uiState.value
+        val pageSize = state.activeProfile?.gridLayout?.pageSize ?: 4
+        val totalPages = ((state.channels.size + pageSize - 1) / pageSize).coerceAtLeast(1)
+        val next = (state.gridPage + delta + totalPages) % totalPages
+        _uiState.update { it.copy(gridPage = next) }
+    }
+
+    fun refreshLiveStreams() {
+        val active = _uiState.value.activeProfile ?: return
+        _uiState.update { it.copy(streamRefreshNonce = it.streamRefreshNonce + 1) }
+        loadChannelsFor(active)
+    }
+
+    fun sendPtzPulse(channelId: Int, pan: Int, tilt: Int, zoom: Int) {
+        val profile = _uiState.value.activeProfile ?: return
+        ptzStopJob?.cancel()
+        ptzStopJob = viewModelScope.launch {
+            isapi.ptzContinuous(profile, channelId, pan, tilt, zoom)
+            delay(450L)
+            isapi.ptzContinuous(profile, channelId, 0, 0, 0)
+        }
+    }
+
+    fun buildLiveRtspUrl(channel: CameraChannel, subStream: Boolean): String {
+        val profile = _uiState.value.activeProfile ?: return ""
+        return HikvisionIsapiClient.buildLiveRtspUrl(profile, channel, subStream)
+    }
+
+    private fun loadChannelsFor(profile: NvrProfile) {
+        viewModelScope.launch {
+            _uiState.update {
+                it.copy(
+                    isLoadingChannels = true,
+                    channelError = null
+                )
+            }
+            val channels = isapi.discoverChannels(profile)
+            val deviceInfo = when (val res = isapi.testConnection(profile)) {
+                is ConnectionTestResult.Success -> res.deviceInfo
+                is ConnectionTestResult.Failure -> null
+            }
+            _uiState.update {
+                it.copy(
+                    isLoadingChannels = false,
+                    channels = channels,
+                    deviceInfo = deviceInfo ?: it.deviceInfo,
+                    channelError = if (channels.isEmpty()) "No cameras found on ${profile.host}." else null
+                )
+            }
+        }
+    }
+
+    private fun startSetupHelpers() {
+        scanLocalNetwork()
+        val ip = QrCodeGenerator.getLocalIpv4Address()
+        val server = PhoneSetupServer(
+            port = PhoneSetupServer.DEFAULT_PORT,
+            currentProfileProvider = { _uiState.value.draftProfile },
+            discoveredProvider = { _uiState.value.discoveredNvrs },
+            onProfileSubmitted = { submitted ->
+                viewModelScope.launch {
+                    saveDraftAndConnect(submitted)
+                }
+            }
+        )
+        val started = server.start(viewModelScope)
+        phoneSetupServer = if (started) server else null
+        _uiState.update {
+            it.copy(
+                phoneSetupUrl = if (started && !ip.isNullOrBlank()) {
+                    "http://$ip:${PhoneSetupServer.DEFAULT_PORT}"
+                } else null
+            )
+        }
+    }
+
+    private fun stopPhoneSetupServer() {
+        phoneSetupServer?.stop()
+        phoneSetupServer = null
+        _uiState.update { it.copy(phoneSetupUrl = null) }
+    }
+}
