@@ -157,7 +157,7 @@ fun VlcVideoSurface(
     muted: Boolean = true,
     dropAudioTrack: Boolean = false,
     isLiveStream: Boolean = true,
-    useTextureView: Boolean = false,
+    useTextureView: Boolean = true,
     enableHardwareDecoding: Boolean = true,
     startupDelayMs: Long = 0L,
     reconnectKey: Int = 0,

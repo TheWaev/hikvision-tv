@@ -84,6 +84,7 @@ fun PlaybackScreen(
                 muted = muted,
                 dropAudioTrack = false,
                 isLiveStream = false,
+                useTextureView = true,
                 controller = controller,
                 onStatusChanged = { status = it }
             )

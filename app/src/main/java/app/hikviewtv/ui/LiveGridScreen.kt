@@ -355,8 +355,9 @@ private fun CameraGridTile(
                 muted = true,
                 dropAudioTrack = isMultiCamera,
                 isLiveStream = true,
-                // TextureView + software decode in multi-cam grid prevents Android TV MediaCodec deadlocks
-                useTextureView = isMultiCamera,
+                // Always use TextureView inside Compose so switching between 1x1, grid, and full screen
+                // never mixes SurfaceView hole-punching with TextureView compositing.
+                useTextureView = true,
                 enableHardwareDecoding = !isMultiCamera,
                 startupDelayMs = startupDelayMs,
                 reconnectKey = reconnectKey,

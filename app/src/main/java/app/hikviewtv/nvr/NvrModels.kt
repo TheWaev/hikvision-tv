@@ -14,6 +14,25 @@ enum class GridLayout(val columns: Int, val rows: Int, val label: String) {
 }
 
 @Serializable
+enum class PipCorner(val label: String) {
+    BOTTOM_RIGHT("Bottom-Right"),
+    TOP_RIGHT("Top-Right"),
+    BOTTOM_LEFT("Bottom-Left"),
+    TOP_LEFT("Top-Left");
+
+    fun next(): PipCorner = entries[(ordinal + 1) % entries.size]
+}
+
+@Serializable
+enum class PipSize(val label: String, val widthDp: Int, val heightDp: Int) {
+    SMALL("Small", 256, 144),
+    MEDIUM("Medium", 320, 180),
+    LARGE("Large", 400, 225);
+
+    fun next(): PipSize = entries[(ordinal + 1) % entries.size]
+}
+
+@Serializable
 data class NvrProfile(
     val id: String = UUID.randomUUID().toString(),
     val name: String = "Hikvision NVR",
@@ -26,7 +45,9 @@ data class NvrProfile(
     val fallbackChannelCount: Int = 4,
     val useTcpTransport: Boolean = true,
     val preferSubStreamInFullScreen: Boolean = false,
-    val gridLayout: GridLayout = GridLayout.GRID_2X2
+    val gridLayout: GridLayout = GridLayout.GRID_2X2,
+    val pipCorner: PipCorner = PipCorner.BOTTOM_RIGHT,
+    val pipSize: PipSize = PipSize.MEDIUM
 ) {
     val httpScheme: String get() = if (useHttps) "https" else "http"
 

@@ -436,6 +436,27 @@ fun SetupScreen(
                         )
                     }
 
+                    // Floating PiP corner & size toggles
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        TvPillButton(
+                            label = "PiP Corner: ${draft.pipCorner.label}",
+                            compact = true,
+                            onClick = {
+                                viewModel.updateDraft { it.copy(pipCorner = it.pipCorner.next()) }
+                            }
+                        )
+                        TvPillButton(
+                            label = "PiP Size: ${draft.pipSize.label}",
+                            compact = true,
+                            onClick = {
+                                viewModel.updateDraft { it.copy(pipSize = it.pipSize.next()) }
+                            }
+                        )
+                    }
+
                     // Status banner
                     if (state.testStatusMessage != null) {
                         val bannerColor = if (state.testStatusIsError) {

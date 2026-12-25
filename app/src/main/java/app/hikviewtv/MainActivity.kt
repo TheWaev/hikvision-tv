@@ -10,8 +10,11 @@ import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.content.res.Configuration
 import android.graphics.drawable.Icon
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.SystemClock
+import android.provider.Settings
 import android.util.Rational
 import android.view.KeyEvent
 import android.view.WindowManager
@@ -19,21 +22,45 @@ import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.viewModels
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.PictureInPictureAlt
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import app.hikviewtv.player.FloatingPipService
 import app.hikviewtv.ui.AppScreen
 import app.hikviewtv.ui.FullScreenCameraScreen
 import app.hikviewtv.ui.HikViewTvTheme
@@ -43,12 +70,15 @@ import app.hikviewtv.ui.PipCameraScreen
 import app.hikviewtv.ui.PlaybackScreen
 import app.hikviewtv.ui.SetupScreen
 import app.hikviewtv.ui.TvPalette
+import app.hikviewtv.ui.TvPillButton
 
 class MainActivity : ComponentActivity() {
 
     private val viewModel: HikViewViewModel by viewModels()
     private var showGridControls by mutableStateOf(false)
     private var inPipMode by mutableStateOf(false)
+    private var showOverlayPermissionDialog by mutableStateOf(false)
+    private var pendingOverlayChannelIndex by mutableIntStateOf(0)
 
     private val pipActionReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
@@ -141,8 +171,111 @@ class MainActivity : ComponentActivity() {
                             PlaybackScreen(state = state, viewModel = viewModel)
                         }
                     }
+
+                    if (showOverlayPermissionDialog) {
+                        val openBtnFocus = remember { FocusRequester() }
+                        LaunchedEffect(Unit) {
+                            runCatching { openBtnFocus.requestFocus() }
+                        }
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .background(Color.Black.copy(alpha = 0.78f)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Surface(
+                                color = TvPalette.Surface,
+                                shape = RoundedCornerShape(16.dp),
+                                border = BorderStroke(1.5.dp, TvPalette.Accent.copy(alpha = 0.6f)),
+                                modifier = Modifier
+                                    .widthIn(max = 640.dp)
+                                    .padding(32.dp)
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(28.dp),
+                                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                                ) {
+                                    Text(
+                                        text = "Enable Floating Camera (PiP)",
+                                        color = TvPalette.TextPrimary,
+                                        fontSize = 22.sp,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                    Text(
+                                        text = "Chromecast with Google TV 4K does not include built-in PiP, so HikView TV floats a corner camera window using the Display over other apps permission.",
+                                        color = TvPalette.TextSecondary,
+                                        fontSize = 15.sp,
+                                        lineHeight = 21.sp
+                                    )
+                                    Surface(
+                                        color = TvPalette.SurfaceHigh,
+                                        shape = RoundedCornerShape(10.dp),
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) {
+                                        Text(
+                                            text = "One-time setup:\nSettings → Apps → Special app access → Display over other apps → HikView TV → Allow",
+                                            color = TvPalette.TextPrimary,
+                                            fontSize = 14.sp,
+                                            lineHeight = 20.sp,
+                                            modifier = Modifier.padding(14.dp)
+                                        )
+                                    }
+                                    Spacer(Modifier.height(4.dp))
+                                    Row(
+                                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        TvPillButton(
+                                            label = "Open Overlay Settings",
+                                            icon = Icons.Default.Settings,
+                                            primary = true,
+                                            modifier = Modifier.focusRequester(openBtnFocus),
+                                            onClick = { openOverlayPermissionSettings() }
+                                        )
+                                        TvPillButton(
+                                            label = "I Enabled It — Start PiP",
+                                            icon = Icons.Default.PictureInPictureAlt,
+                                            onClick = {
+                                                if (Settings.canDrawOverlays(this@MainActivity)) {
+                                                    showOverlayPermissionDialog = false
+                                                    startFloatingOverlayPip(pendingOverlayChannelIndex)
+                                                } else {
+                                                    Toast.makeText(
+                                                        this@MainActivity,
+                                                        "Display over other apps is still off for HikView TV.",
+                                                        Toast.LENGTH_SHORT
+                                                    ).show()
+                                                }
+                                            }
+                                        )
+                                        TvPillButton(
+                                            label = "Cancel",
+                                            onClick = { showOverlayPermissionDialog = false }
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
                 }
             }
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        // If user returns from Overlay Settings after granting permission, launch floating PiP automatically
+        if (showOverlayPermissionDialog && Settings.canDrawOverlays(this)) {
+            showOverlayPermissionDialog = false
+            startFloatingOverlayPip(pendingOverlayChannelIndex)
+            return
+        }
+        // Reopening HikView TV cleanly closes any active floating overlay so RAM stays free for the grid
+        if (FloatingPipService.isRunning &&
+            SystemClock.elapsedRealtime() - FloatingPipService.lastStartElapsedMs > 1_500L
+        ) {
+            FloatingPipService.stop(this)
+            Toast.makeText(this, "Floating camera closed", Toast.LENGTH_SHORT).show()
         }
     }
 
@@ -174,16 +307,67 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun enterCameraPip(channelIndex: Int) {
-        if (!packageManager.hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE)) {
-            Toast.makeText(this, "Picture-in-Picture is not supported on this device.", Toast.LENGTH_SHORT).show()
-            return
+        val state = viewModel.uiState.value
+        if (state.channels.isEmpty()) return
+
+        // Use native Android TV PiP when the device supports it; otherwise fall back to
+        // a floating corner camera overlay (works on Chromecast with Google TV 4K).
+        if (packageManager.hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE)) {
+            viewModel.openFullScreen(channelIndex)
+            val params = buildPipParams(autoEnter = true)
+            val entered = runCatching { enterPictureInPictureMode(params) }.getOrDefault(false)
+            if (entered) return
         }
-        viewModel.openFullScreen(channelIndex)
-        val params = buildPipParams(autoEnter = true)
-        val entered = runCatching { enterPictureInPictureMode(params) }.getOrDefault(false)
-        if (!entered) {
-            Toast.makeText(this, "Could not start Picture-in-Picture.", Toast.LENGTH_SHORT).show()
+
+        if (Settings.canDrawOverlays(this)) {
+            startFloatingOverlayPip(channelIndex)
+        } else {
+            pendingOverlayChannelIndex = channelIndex
+            showOverlayPermissionDialog = true
         }
+    }
+
+    private fun startFloatingOverlayPip(channelIndex: Int) {
+        val state = viewModel.uiState.value
+        val profile = state.activeProfile ?: return
+        val safeIdx = channelIndex.coerceIn(0, (state.channels.size - 1).coerceAtLeast(0))
+        val channel = state.channels.getOrNull(safeIdx) ?: return
+        val rtspUrl = viewModel.buildLiveRtspUrl(channel, subStream = true)
+        if (rtspUrl.isBlank()) return
+
+        FloatingPipService.start(
+            context = this,
+            rtspUrl = rtspUrl,
+            cameraLabel = "${channel.displayNumber} ${channel.name}",
+            useTcp = profile.useTcpTransport,
+            muted = state.liveMuted,
+            corner = profile.pipCorner,
+            size = profile.pipSize
+        )
+        Toast.makeText(
+            this,
+            "Floating ${channel.name} — reopen HikView TV to close",
+            Toast.LENGTH_LONG
+        ).show()
+        moveTaskToBack(true)
+    }
+
+    private fun openOverlayPermissionSettings() {
+        val intents = listOf(
+            Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")),
+            Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION),
+            Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")),
+            Intent(Settings.ACTION_SETTINGS)
+        )
+        for (intent in intents) {
+            val launched = runCatching { startActivity(intent) }.isSuccess
+            if (launched) return
+        }
+        Toast.makeText(
+            this,
+            "Open Settings → Apps → Special app access → Display over other apps",
+            Toast.LENGTH_LONG
+        ).show()
     }
 
     private fun updatePipParams() {
@@ -296,6 +480,10 @@ class MainActivity : ComponentActivity() {
         }
 
         if (keyCode == KeyEvent.KEYCODE_BACK) {
+            if (showOverlayPermissionDialog) {
+                showOverlayPermissionDialog = false
+                return true
+            }
             when (screen) {
                 is AppScreen.Playback -> {
                     viewModel.openLiveGrid()

@@ -202,7 +202,8 @@ fun FullScreenCameraScreen(
                 muted = state.liveMuted,
                 dropAudioTrack = false,
                 isLiveStream = true,
-                useTextureView = false,
+                // Keep TextureView consistent with LiveGridScreen so returning to the grid never leaves black tiles
+                useTextureView = true,
                 enableHardwareDecoding = true,
                 reconnectKey = state.streamRefreshNonce + localRefresh,
                 onStatusChanged = { status = it },
@@ -350,12 +351,13 @@ fun FullScreenCameraScreen(
                 ) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        horizontalArrangement = Arrangement.spacedBy(7.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         TvPillButton(
                             label = "Grid",
                             icon = Icons.AutoMirrored.Filled.ArrowBack,
+                            compact = true,
                             modifier = Modifier.focusRequester(firstHudButtonFocus),
                             onClick = { viewModel.openLiveGrid() }
                         )
@@ -363,42 +365,50 @@ fun FullScreenCameraScreen(
                             label = "PiP",
                             icon = Icons.Default.PictureInPictureAlt,
                             primary = true,
+                            compact = true,
                             onClick = { onEnterPip(channelIndex) }
                         )
                         TvPillButton(
                             label = "Prev",
                             icon = Icons.AutoMirrored.Filled.KeyboardArrowLeft,
+                            compact = true,
                             onClick = { viewModel.stepFullScreenChannel(-1); hudPing++ }
                         )
                         TvPillButton(
                             label = "Next",
                             icon = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                            compact = true,
                             onClick = { viewModel.stepFullScreenChannel(1); hudPing++ }
                         )
                         TvPillButton(
                             label = if (useSubStream) "HD" else "SD",
                             icon = if (useSubStream) Icons.Default.Hd else Icons.Default.Sd,
+                            compact = true,
                             onClick = { useSubStream = !useSubStream; hudPing++ }
                         )
                         TvPillButton(
                             label = if (state.liveMuted) "Sound Off" else "Sound On",
                             icon = if (state.liveMuted) Icons.AutoMirrored.Filled.VolumeOff else Icons.AutoMirrored.Filled.VolumeUp,
                             selected = !state.liveMuted,
+                            compact = true,
                             onClick = { viewModel.toggleLiveMuted(); hudPing++ }
                         )
                         TvPillButton(
                             label = "PTZ",
                             icon = Icons.Default.ControlCamera,
+                            compact = true,
                             onClick = { ptzMode = true }
                         )
                         TvPillButton(
                             label = "Recordings",
                             icon = Icons.Default.History,
+                            compact = true,
                             onClick = { viewModel.openPlayback(channel.id) }
                         )
                         TvPillButton(
                             label = "Reconnect",
                             icon = Icons.Default.Refresh,
+                            compact = true,
                             onClick = { localRefresh++; hudPing++ }
                         )
                     }
