@@ -357,21 +357,28 @@ class MainActivity : ComponentActivity() {
 
     private fun startFloatingOverlayPip(channelIndex: Int) {
         val state = viewModel.uiState.value
-        val profile = state.activeProfile ?: return
         val visible = state.gridChannels
         val safeIdx = channelIndex.coerceIn(0, (visible.size - 1).coerceAtLeast(0))
         val channel = visible.getOrNull(safeIdx) ?: return
+        val channelProfile = state.resolveProfileFor(channel) ?: return
+        val pipPrefsProfile = state.activeProfile ?: channelProfile
         val rtspUrl = viewModel.buildLiveRtspUrl(channel, subStream = true)
         if (rtspUrl.isBlank()) return
+
+        val label = if (state.isMultiNvrMode && channel.profileName.isNotBlank()) {
+            "${channel.profileName} · ${channel.displayNumber} ${channel.name}"
+        } else {
+            "${channel.displayNumber} ${channel.name}"
+        }
 
         FloatingPipService.start(
             context = this,
             rtspUrl = rtspUrl,
-            cameraLabel = "${channel.displayNumber} ${channel.name}",
-            useTcp = profile.useTcpTransport,
+            cameraLabel = label,
+            useTcp = channelProfile.useTcpTransport,
             muted = state.liveMuted,
-            corner = profile.pipCorner,
-            size = profile.pipSize
+            corner = pipPrefsProfile.pipCorner,
+            size = pipPrefsProfile.pipSize
         )
         Toast.makeText(
             this,
@@ -515,7 +522,7 @@ class MainActivity : ComponentActivity() {
                             }
                             else -> viewModel.toggleAutoCycle()
                         }
-                        val secs = ui.activeProfile?.autoCycleIntervalSeconds ?: 15
+                        val secs = ui.activeAutoCycleIntervalSeconds
                         Toast.makeText(
                             this,
                             if (enabled) "Auto-cycle on (every ${formatAutoCycleSeconds(secs)})" else "Auto-cycle paused",

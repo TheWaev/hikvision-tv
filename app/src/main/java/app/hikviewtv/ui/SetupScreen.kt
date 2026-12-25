@@ -24,6 +24,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.QrCode2
 import androidx.compose.material.icons.filled.Router
@@ -119,9 +120,18 @@ fun SetupScreen(
                     }
 
                     Row(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
+                        if (state.canUseMultiNvr) {
+                            TvPillButton(
+                                label = "All NVRs",
+                                icon = Icons.Default.GridView,
+                                primary = true,
+                                compact = true,
+                                onClick = { viewModel.openMultiNvrView() }
+                            )
+                        }
                         state.profiles.take(3).forEach { prof ->
                             TvPillButton(
                                 label = prof.name,

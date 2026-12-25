@@ -1,15 +1,18 @@
 package app.hikviewtv
 
 import app.hikviewtv.nvr.CameraChannel
+import app.hikviewtv.nvr.CameraRef
 import app.hikviewtv.nvr.GridLayout
 import app.hikviewtv.nvr.MAX_AUTO_CYCLE_SECONDS
 import app.hikviewtv.nvr.MIN_AUTO_CYCLE_SECONDS
+import app.hikviewtv.nvr.MultiNvrConfig
 import app.hikviewtv.nvr.NvrProfile
 import app.hikviewtv.nvr.clampAutoCycleSeconds
 import app.hikviewtv.nvr.formatAutoCycleSeconds
 import app.hikviewtv.nvr.nextAutoCyclePreset
 import app.hikviewtv.ui.HikViewUiState
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class GridChannelSelectionTest {
@@ -95,5 +98,53 @@ class GridChannelSelectionTest {
         assertEquals("5m", formatAutoCycleSeconds(300))
         assertEquals(20, nextAutoCyclePreset(15))
         assertEquals(5, nextAutoCyclePreset(300))
+    }
+
+    @Test
+    fun multiNvrModeMixesReordersAndResolvesProfilesWithoutChannelIdCollision() {
+        val houseNvr = NvrProfile(id = "nvr-house", name = "House", host = "192.168.1.64")
+        val garageNvr = NvrProfile(id = "nvr-garage", name = "Garage", host = "192.168.1.65", useTcpTransport = false)
+        val combinedChannels = listOf(
+            CameraChannel(id = 1, name = "Front Door", profileId = houseNvr.id, profileName = houseNvr.name),
+            CameraChannel(id = 2, name = "Garden", profileId = houseNvr.id, profileName = houseNvr.name),
+            CameraChannel(id = 1, name = "Garage Bay", profileId = garageNvr.id, profileName = garageNvr.name),
+            CameraChannel(id = 2, name = "Driveway", profileId = garageNvr.id, profileName = garageNvr.name)
+        )
+
+        val state = HikViewUiState(
+            profiles = listOf(houseNvr, garageNvr),
+            activeProfile = houseNvr,
+            isMultiNvrMode = true,
+            multiNvrConfig = MultiNvrConfig(
+                gridLayout = GridLayout.SPOTLIGHT_1_PLUS_7,
+                selectedCameras = listOf(
+                    CameraRef(garageNvr.id, 1),
+                    CameraRef(houseNvr.id, 1),
+                    CameraRef(garageNvr.id, 2)
+                ),
+                autoCycleEnabled = true,
+                autoCycleIntervalSeconds = 20
+            ),
+            channels = combinedChannels,
+            spotlightChannelKey = "${houseNvr.id}:1"
+        )
+
+        assertTrue(state.canUseMultiNvr)
+        assertEquals("All NVRs (2)", state.activeHeaderTitle)
+        assertEquals(GridLayout.SPOTLIGHT_1_PLUS_7, state.activeGridLayout)
+        assertEquals(20, state.activeAutoCycleIntervalSeconds)
+        assertEquals(
+            listOf("nvr-garage:1", "nvr-house:1", "nvr-garage:2"),
+            state.gridChannels.map { it.uniqueKey }
+        )
+        // Spotlight promotes House ch 1 (not Garage ch 1!) into slot 0
+        assertEquals(
+            listOf("nvr-house:1", "nvr-garage:1", "nvr-garage:2"),
+            state.displayGridChannels.map { it.uniqueKey }
+        )
+        // Profile resolution routes each camera to its own NVR
+        assertEquals(garageNvr.id, state.resolveProfileFor(combinedChannels[2])?.id)
+        assertEquals(false, state.resolveProfileFor(combinedChannels[2])?.useTcpTransport)
+        assertEquals(houseNvr.id, state.resolveProfileFor(combinedChannels[0])?.id)
     }
 }

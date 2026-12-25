@@ -69,17 +69,17 @@ fun FullScreenCameraScreen(
     viewModel: HikViewViewModel,
     onEnterPip: (Int) -> Unit
 ) {
-    val profile = state.activeProfile ?: return
     val visibleChannels = state.gridChannels
     val channel = visibleChannels.getOrNull(channelIndex) ?: return
+    val profile = state.resolveProfileFor(channel) ?: return
 
-    var useSubStream by remember(channel.id) { mutableStateOf(profile.preferSubStreamInFullScreen) }
+    var useSubStream by remember(channel.uniqueKey) { mutableStateOf(profile.preferSubStreamInFullScreen) }
     var showHud by remember { mutableStateOf(true) }
-    var ptzMode by remember(channel.id) { mutableStateOf(false) }
+    var ptzMode by remember(channel.uniqueKey) { mutableStateOf(false) }
     var hudPing by remember { mutableIntStateOf(0) }
     var localRefresh by remember { mutableIntStateOf(0) }
-    var status by remember(channel.id, useSubStream, localRefresh) { mutableStateOf(StreamStatus.CONNECTING) }
-    var errorDetail by remember(channel.id, useSubStream, localRefresh) { mutableStateOf<String?>(null) }
+    var status by remember(channel.uniqueKey, useSubStream, localRefresh) { mutableStateOf(StreamStatus.CONNECTING) }
+    var errorDetail by remember(channel.uniqueKey, useSubStream, localRefresh) { mutableStateOf<String?>(null) }
     var clockText by remember { mutableStateOf(LocalTime.now().format(DateTimeFormatter.ofPattern("HH:mm:ss"))) }
 
     val canvasFocus = remember { FocusRequester() }
@@ -122,22 +122,22 @@ fun FullScreenCameraScreen(
                     ptzMode -> {
                         when (event.key) {
                             Key.DirectionUp -> {
-                                viewModel.sendPtzPulse(channel.id, 0, 50, 0); true
+                                viewModel.sendPtzPulse(channel, 0, 50, 0); true
                             }
                             Key.DirectionDown -> {
-                                viewModel.sendPtzPulse(channel.id, 0, -50, 0); true
+                                viewModel.sendPtzPulse(channel, 0, -50, 0); true
                             }
                             Key.DirectionLeft -> {
-                                viewModel.sendPtzPulse(channel.id, -50, 0, 0); true
+                                viewModel.sendPtzPulse(channel, -50, 0, 0); true
                             }
                             Key.DirectionRight -> {
-                                viewModel.sendPtzPulse(channel.id, 50, 0, 0); true
+                                viewModel.sendPtzPulse(channel, 50, 0, 0); true
                             }
                             Key.ChannelUp, Key.PageUp -> {
-                                viewModel.sendPtzPulse(channel.id, 0, 0, 50); true
+                                viewModel.sendPtzPulse(channel, 0, 0, 50); true
                             }
                             Key.ChannelDown, Key.PageDown -> {
-                                viewModel.sendPtzPulse(channel.id, 0, 0, -50); true
+                                viewModel.sendPtzPulse(channel, 0, 0, -50); true
                             }
                             Key.Back, Key.Escape -> {
                                 ptzMode = false; true
@@ -310,7 +310,11 @@ fun FullScreenCameraScreen(
                             size = 10.dp
                         )
                         Text(
-                            text = "${channel.displayNumber} • ${channel.name}",
+                            text = if (state.isMultiNvrMode && channel.profileName.isNotBlank()) {
+                                "${channel.profileName} • ${channel.displayNumber} • ${channel.name}"
+                            } else {
+                                "${channel.displayNumber} • ${channel.name}"
+                            },
                             color = TvPalette.VideoOverlayText,
                             fontSize = 22.sp,
                             fontWeight = FontWeight.Bold
@@ -412,7 +416,7 @@ fun FullScreenCameraScreen(
                             icon = Icons.Default.History,
                             compact = true,
                             onDarkVideo = true,
-                            onClick = { viewModel.openPlayback(channel.id) }
+                            onClick = { viewModel.openPlayback(channel) }
                         )
                         TvPillButton(
                             label = "Reconnect",
@@ -438,14 +442,14 @@ fun FullScreenCameraScreen(
                             icon = Icons.Default.ZoomIn,
                             compact = true,
                             onDarkVideo = true,
-                            onClick = { viewModel.sendPtzPulse(channel.id, 0, 0, 50); hudPing++ }
+                            onClick = { viewModel.sendPtzPulse(channel, 0, 0, 50); hudPing++ }
                         )
                         TvPillButton(
                             label = "Zoom −",
                             icon = Icons.Default.ZoomOut,
                             compact = true,
                             onDarkVideo = true,
-                            onClick = { viewModel.sendPtzPulse(channel.id, 0, 0, -50); hudPing++ }
+                            onClick = { viewModel.sendPtzPulse(channel, 0, 0, -50); hudPing++ }
                         )
                     }
                 }

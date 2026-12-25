@@ -18,7 +18,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -32,10 +31,13 @@ import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.Layers
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PictureInPictureAlt
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Router
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Timer
 import androidx.compose.material.icons.filled.VideocamOff
@@ -69,11 +71,10 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import app.hikviewtv.nvr.AUTO_CYCLE_PRESETS_SECONDS
 import app.hikviewtv.nvr.CameraChannel
-import app.hikviewtv.nvr.DEFAULT_AUTO_CYCLE_SECONDS
 import app.hikviewtv.nvr.GridLayout
 import app.hikviewtv.nvr.MAX_AUTO_CYCLE_SECONDS
 import app.hikviewtv.nvr.MIN_AUTO_CYCLE_SECONDS
-import app.hikviewtv.nvr.clampAutoCycleSeconds
+import app.hikviewtv.nvr.NvrProfile
 import app.hikviewtv.nvr.formatAutoCycleSeconds
 import app.hikviewtv.player.StreamStatus
 import app.hikviewtv.player.VlcVideoSurface
@@ -88,7 +89,7 @@ fun LiveGridScreen(
     onEnterPip: (Int) -> Unit
 ) {
     val profile = state.activeProfile
-    val layout = profile?.gridLayout ?: GridLayout.GRID_2X2
+    val layout = state.activeGridLayout
     val allChannels = state.channels
     val channels = state.displayGridChannels
     val pageSize = layout.pageSize
@@ -97,15 +98,14 @@ fun LiveGridScreen(
     val pageStart = safePage * pageSize
     val visibleChannels = channels.drop(pageStart).take(pageSize)
 
-    val autoCycleEnabled = profile?.autoCycleEnabled == true
-    val autoCycleIntervalSeconds = clampAutoCycleSeconds(
-        profile?.autoCycleIntervalSeconds ?: DEFAULT_AUTO_CYCLE_SECONDS
-    )
+    val autoCycleEnabled = state.activeAutoCycleEnabled
+    val autoCycleIntervalSeconds = state.activeAutoCycleIntervalSeconds
 
     val firstTileFocus = remember { FocusRequester() }
     var showHintBar by remember { mutableStateOf(true) }
     var showCameraPicker by remember { mutableStateOf(false) }
     var showCycleDialog by remember { mutableStateOf(false) }
+    var showNvrSwitcher by remember { mutableStateOf(false) }
     var isTopBarFocused by remember { mutableStateOf(false) }
     var hasGridTileFocus by remember { mutableStateOf(false) }
 
@@ -124,7 +124,7 @@ fun LiveGridScreen(
         }
     }
 
-    val anyDialogOpen = showCameraPicker || showCycleDialog
+    val anyDialogOpen = showCameraPicker || showCycleDialog || showNvrSwitcher
     val autoCycleActive = isStarted &&
         totalPages > 1 &&
         autoCycleEnabled &&
@@ -199,7 +199,7 @@ fun LiveGridScreen(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
-                            // Brand + NVR identity (always retains readable width across 720p, 1080p, 4K)
+                            // Brand + clickable NVR / Multi-NVR switcher (keeps readable width across 720p, 1080p, 4K)
                             Row(
                                 modifier = Modifier
                                     .weight(1f)
@@ -207,15 +207,18 @@ fun LiveGridScreen(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
-                                StatusDot(color = TvPalette.LiveGreen, size = 8.dp)
-                                Text(
-                                    text = profile?.name ?: "HikView TV",
-                                    color = TvPalette.TextPrimary,
-                                    fontSize = if (isCompactWidth) 13.5.sp else 15.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.weight(1f, fill = false)
+                                StatusDot(
+                                    color = if (state.isMultiNvrMode) TvPalette.Accent else TvPalette.LiveGreen,
+                                    size = 8.dp
+                                )
+                                TvPillButton(
+                                    label = state.activeHeaderTitle,
+                                    icon = if (state.isMultiNvrMode) Icons.Default.Layers else null,
+                                    trailingIcon = Icons.Default.KeyboardArrowDown,
+                                    selected = state.isMultiNvrMode,
+                                    compact = true,
+                                    modifier = Modifier.weight(1f, fill = false),
+                                    onClick = { showNvrSwitcher = true }
                                 )
                                 if (allChannels.isNotEmpty() && !ultraTight) {
                                     val countText = if (channels.size != allChannels.size) {
@@ -290,7 +293,7 @@ fun LiveGridScreen(
                                         onClick = { viewModel.toggleAutoCycle() }
                                     )
                                     TvPillButton(
-                                        label = if (ultraTight) formatAutoCycleSeconds(autoCycleIntervalSeconds) else formatAutoCycleSeconds(autoCycleIntervalSeconds),
+                                        label = formatAutoCycleSeconds(autoCycleIntervalSeconds),
                                         icon = if (ultraTight) null else Icons.Default.Timer,
                                         compact = true,
                                         onClick = { showCycleDialog = true }
@@ -301,7 +304,7 @@ fun LiveGridScreen(
                                     TvPillButton(
                                         label = if (ultraTight) "" else "Cams",
                                         icon = Icons.Default.GridView,
-                                        selected = !profile?.gridChannelIds.isNullOrEmpty(),
+                                        selected = state.hasCustomGridSelection,
                                         compact = true,
                                         onClick = { showCameraPicker = true }
                                     )
@@ -340,6 +343,23 @@ fun LiveGridScreen(
                 }
             }
 
+            if (!state.partialNvrWarning.isNullOrBlank()) {
+                Surface(
+                    color = Color(0xFFFFFBEB),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        text = state.partialNvrWarning,
+                        color = TvPalette.WarningAmber,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 4.dp)
+                    )
+                }
+            }
+
             // Camera Grid Area
             Box(
                 modifier = Modifier
@@ -357,7 +377,11 @@ fun LiveGridScreen(
                         ) {
                             CircularProgressIndicator(color = TvPalette.Accent)
                             Text(
-                                text = "Connecting to ${profile?.host.orEmpty()}...",
+                                text = if (state.isMultiNvrMode) {
+                                    "Connecting to ${state.configuredProfiles.size} NVRs..."
+                                } else {
+                                    "Connecting to ${profile?.host.orEmpty()}..."
+                                },
                                 color = TvPalette.TextPrimary,
                                 fontSize = 18.sp,
                                 fontWeight = FontWeight.Medium
@@ -404,7 +428,7 @@ fun LiveGridScreen(
                             }
                         }
                     }
-                    layout == GridLayout.SPOTLIGHT_1_PLUS_7 && profile != null -> {
+                    layout == GridLayout.SPOTLIGHT_1_PLUS_7 -> {
                         val heroChannel = visibleChannels.getOrNull(0)
                         Column(
                             modifier = Modifier.fillMaxSize(),
@@ -420,9 +444,10 @@ fun LiveGridScreen(
                                     CameraGridTile(
                                         channel = heroChannel,
                                         rtspUrl = viewModel.buildLiveRtspUrl(heroChannel, subStream = true),
-                                        useTcp = profile.useTcpTransport,
+                                        useTcp = viewModel.useTcpFor(heroChannel),
                                         reconnectKey = state.streamRefreshNonce,
                                         isMultiCamera = true,
+                                        showNvrTag = state.isMultiNvrMode,
                                         startupDelayMs = 0L,
                                         focusActionLabel = "OK • Full Screen",
                                         modifier = Modifier
@@ -430,11 +455,11 @@ fun LiveGridScreen(
                                             .fillMaxHeight()
                                             .onFocusChanged { focusState ->
                                                 if (focusState.isFocused) {
-                                                    viewModel.onGridChannelFocused(heroChannel.id)
+                                                    viewModel.onGridChannelFocused(heroChannel)
                                                 }
                                             }
                                             .focusRequester(firstTileFocus),
-                                        onClick = { viewModel.openFullScreenForChannel(heroChannel.id) }
+                                        onClick = { viewModel.openFullScreenForChannel(heroChannel) }
                                     )
                                 } else {
                                     EmptyCameraSlot(
@@ -456,9 +481,10 @@ fun LiveGridScreen(
                                             CameraGridTile(
                                                 channel = ch,
                                                 rtspUrl = viewModel.buildLiveRtspUrl(ch, subStream = true),
-                                                useTcp = profile.useTcpTransport,
+                                                useTcp = viewModel.useTcpFor(ch),
                                                 reconnectKey = state.streamRefreshNonce,
                                                 isMultiCamera = true,
+                                                showNvrTag = state.isMultiNvrMode,
                                                 compactTile = true,
                                                 startupDelayMs = slotIdx * 280L,
                                                 focusActionLabel = "OK • Make Main",
@@ -467,10 +493,10 @@ fun LiveGridScreen(
                                                     .fillMaxWidth()
                                                     .onFocusChanged { focusState ->
                                                         if (focusState.isFocused) {
-                                                            viewModel.onGridChannelFocused(ch.id)
+                                                            viewModel.onGridChannelFocused(ch)
                                                         }
                                                     },
-                                                onClick = { viewModel.promoteToSpotlight(ch.id) }
+                                                onClick = { viewModel.promoteToSpotlight(ch) }
                                             )
                                         } else {
                                             EmptyCameraSlot(
@@ -495,9 +521,10 @@ fun LiveGridScreen(
                                         CameraGridTile(
                                             channel = ch,
                                             rtspUrl = viewModel.buildLiveRtspUrl(ch, subStream = true),
-                                            useTcp = profile.useTcpTransport,
+                                            useTcp = viewModel.useTcpFor(ch),
                                             reconnectKey = state.streamRefreshNonce,
                                             isMultiCamera = true,
+                                            showNvrTag = state.isMultiNvrMode,
                                             compactTile = true,
                                             startupDelayMs = slotIdx * 280L,
                                             focusActionLabel = "OK • Make Main",
@@ -506,10 +533,10 @@ fun LiveGridScreen(
                                                 .fillMaxHeight()
                                                 .onFocusChanged { focusState ->
                                                     if (focusState.isFocused) {
-                                                        viewModel.onGridChannelFocused(ch.id)
+                                                        viewModel.onGridChannelFocused(ch)
                                                     }
                                                 },
-                                            onClick = { viewModel.promoteToSpotlight(ch.id) }
+                                            onClick = { viewModel.promoteToSpotlight(ch) }
                                         )
                                     } else {
                                         EmptyCameraSlot(
@@ -538,26 +565,28 @@ fun LiveGridScreen(
                                     for (col in 0 until layout.columns) {
                                         val slotIdx = row * layout.columns + col
                                         val channel = visibleChannels.getOrNull(slotIdx)
-                                        if (channel != null && profile != null) {
-                                            val useSubStream = isMultiCamera || profile.preferSubStreamInFullScreen
+                                        val channelProfile = state.resolveProfileFor(channel)
+                                        if (channel != null && channelProfile != null) {
+                                            val useSubStream = isMultiCamera || channelProfile.preferSubStreamInFullScreen
                                             val rtspUrl = viewModel.buildLiveRtspUrl(channel, subStream = useSubStream)
                                             CameraGridTile(
                                                 channel = channel,
                                                 rtspUrl = rtspUrl,
-                                                useTcp = profile.useTcpTransport,
+                                                useTcp = channelProfile.useTcpTransport,
                                                 reconnectKey = state.streamRefreshNonce,
                                                 isMultiCamera = isMultiCamera,
+                                                showNvrTag = state.isMultiNvrMode,
                                                 startupDelayMs = if (isMultiCamera) slotIdx * 280L else 0L,
                                                 modifier = Modifier
                                                     .weight(1f)
                                                     .fillMaxHeight()
                                                     .onFocusChanged { focusState ->
                                                         if (focusState.isFocused) {
-                                                            viewModel.onGridChannelFocused(channel.id)
+                                                            viewModel.onGridChannelFocused(channel)
                                                         }
                                                     }
                                                     .then(if (slotIdx == 0) Modifier.focusRequester(firstTileFocus) else Modifier),
-                                                onClick = { viewModel.openFullScreenForChannel(channel.id) }
+                                                onClick = { viewModel.openFullScreenForChannel(channel) }
                                             )
                                         } else {
                                             EmptyCameraSlot(
@@ -592,11 +621,11 @@ fun LiveGridScreen(
                 Text(
                     text = when {
                         layout == GridLayout.SPOTLIGHT_1_PLUS_7 ->
-                            "OK on Main: Full Screen   •   OK on Small Cam: Make Main   •   Up: Layout, Cams & PiP"
+                            "OK on Main: Full Screen   •   OK on Small Cam: Make Main   •   Up: Switch NVR, Layout & Cams"
                         totalPages > 1 ->
-                            "OK: Full Screen   •   1–9: Jump to Camera   •   CH+/−: Page   •   Up: Auto-Cycle, Cams & PiP"
+                            "OK: Full Screen   •   1–9: Jump to Camera   •   CH+/−: Page   •   Up: Switch NVR, Auto-Cycle & Cams"
                         else ->
-                            "OK: Full Screen   •   1–9: Jump to Camera   •   Up: Cams, PiP & Controls"
+                            "OK: Full Screen   •   1–9: Jump to Camera   •   Up: Switch NVR, Cams & PiP"
                     },
                     color = TvPalette.VideoOverlayText,
                     fontSize = 12.5.sp,
@@ -608,9 +637,10 @@ fun LiveGridScreen(
         if (showCameraPicker && allChannels.isNotEmpty()) {
             GridCamerasPickerDialog(
                 allChannels = allChannels,
-                initialSelectedIds = state.gridChannels.map { it.id },
-                onSave = { orderedIds ->
-                    viewModel.updateGridChannels(orderedIds)
+                initialSelectedKeys = state.gridChannels.map { it.uniqueKey },
+                isMultiNvrMode = state.isMultiNvrMode,
+                onSave = { orderedKeys ->
+                    viewModel.updateGridChannelsByKeys(orderedKeys)
                     showCameraPicker = false
                 },
                 onDismiss = { showCameraPicker = false }
@@ -627,6 +657,27 @@ fun LiveGridScreen(
                 onSetEnabled = { viewModel.setAutoCycleEnabled(it) },
                 onSetInterval = { viewModel.setAutoCycleIntervalSeconds(it) },
                 onDismiss = { showCycleDialog = false }
+            )
+        }
+
+        if (showNvrSwitcher) {
+            NvrSwitcherDialog(
+                profiles = state.configuredProfiles,
+                activeProfileId = state.activeProfile?.id,
+                isMultiNvrMode = state.isMultiNvrMode,
+                onSelectMultiNvr = {
+                    showNvrSwitcher = false
+                    viewModel.openMultiNvrView()
+                },
+                onSelectProfile = { chosen ->
+                    showNvrSwitcher = false
+                    viewModel.switchProfile(chosen)
+                },
+                onAddNvr = {
+                    showNvrSwitcher = false
+                    viewModel.createNewProfile()
+                },
+                onDismiss = { showNvrSwitcher = false }
             )
         }
     }
@@ -655,16 +706,162 @@ private fun EmptyCameraSlot(modifier: Modifier = Modifier) {
 }
 
 @Composable
-internal fun GridCamerasPickerDialog(
-    allChannels: List<CameraChannel>,
-    initialSelectedIds: List<Int>,
-    onSave: (List<Int>) -> Unit,
+internal fun NvrSwitcherDialog(
+    profiles: List<NvrProfile>,
+    activeProfileId: String?,
+    isMultiNvrMode: Boolean,
+    onSelectMultiNvr: () -> Unit,
+    onSelectProfile: (NvrProfile) -> Unit,
+    onAddNvr: () -> Unit,
     onDismiss: () -> Unit
 ) {
-    val byId = remember(allChannels) { allChannels.associateBy { it.id } }
-    var selectedIds by remember(allChannels, initialSelectedIds) {
+    val firstFocus = remember { FocusRequester() }
+    val canMulti = profiles.size >= 2
+
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(
+            usePlatformDefaultWidth = false,
+            dismissOnBackPress = true,
+            dismissOnClickOutside = false
+        )
+    ) {
+        LaunchedEffect(Unit) {
+            delay(60L)
+            runCatching { firstFocus.requestFocus() }
+        }
+
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(Color.Black.copy(alpha = 0.56f)),
+            contentAlignment = Alignment.Center
+        ) {
+            Surface(
+                color = TvPalette.Surface,
+                shape = RoundedCornerShape(14.dp),
+                border = BorderStroke(1.5.dp, TvPalette.BorderStrong),
+                shadowElevation = 10.dp,
+                modifier = Modifier
+                    .widthIn(min = 520.dp, max = 660.dp)
+                    .heightIn(max = 460.dp)
+                    .padding(16.dp)
+            ) {
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(4.dp)
+                            .background(TvPalette.Accent)
+                    )
+
+                    Column(
+                        modifier = Modifier.padding(20.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(
+                                text = "Switch NVR / Multi-NVR View",
+                                color = TvPalette.TextPrimary,
+                                fontSize = 20.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text(
+                                text = if (canMulti) {
+                                    "Watch cameras from all ${profiles.size} NVRs in one grid, or focus on a single NVR."
+                                } else {
+                                    "Add a second NVR to combine cameras from multiple NVRs in the same view."
+                                },
+                                color = TvPalette.TextSecondary,
+                                fontSize = 13.sp
+                            )
+                        }
+
+                        if (canMulti) {
+                            TvPillButton(
+                                label = "All NVRs (${profiles.size})  •  Combined Multi-NVR View",
+                                icon = Icons.Default.Layers,
+                                selected = isMultiNvrMode,
+                                primary = !isMultiNvrMode,
+                                alignStart = true,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .focusRequester(firstFocus),
+                                onClick = onSelectMultiNvr
+                            )
+                        }
+
+                        HorizontalDivider(thickness = 1.dp, color = TvPalette.Border)
+
+                        LazyColumn(
+                            modifier = Modifier
+                                .weight(1f, fill = false)
+                                .fillMaxWidth(),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            itemsIndexed(
+                                items = profiles,
+                                key = { _, p -> p.id }
+                            ) { index, prof ->
+                                val isCurrent = !isMultiNvrMode && prof.id == activeProfileId
+                                TvPillButton(
+                                    label = "${prof.name}   (${prof.host})",
+                                    icon = if (isCurrent) Icons.Default.Check else Icons.Default.Router,
+                                    selected = isCurrent,
+                                    alignStart = true,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .then(
+                                            if (!canMulti && index == 0) {
+                                                Modifier.focusRequester(firstFocus)
+                                            } else {
+                                                Modifier
+                                            }
+                                        ),
+                                    onClick = { onSelectProfile(prof) }
+                                )
+                            }
+                        }
+
+                        HorizontalDivider(thickness = 1.dp, color = TvPalette.Border)
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            TvPillButton(
+                                label = "Add Another NVR",
+                                icon = Icons.Default.Add,
+                                primary = !canMulti,
+                                compact = true,
+                                onClick = onAddNvr
+                            )
+                            TvPillButton(
+                                label = "Close",
+                                compact = true,
+                                onClick = onDismiss
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+internal fun GridCamerasPickerDialog(
+    allChannels: List<CameraChannel>,
+    initialSelectedKeys: List<String>,
+    isMultiNvrMode: Boolean = false,
+    onSave: (List<String>) -> Unit,
+    onDismiss: () -> Unit
+) {
+    val byKey = remember(allChannels) { allChannels.associateBy { it.uniqueKey } }
+    var selectedKeys by remember(allChannels, initialSelectedKeys) {
         mutableStateOf(
-            initialSelectedIds.filter { it in byId }.ifEmpty { allChannels.map { it.id } }
+            initialSelectedKeys.filter { it in byKey }.ifEmpty { allChannels.map { it.uniqueKey } }
         )
     }
     val saveFocus = remember { FocusRequester() }
@@ -682,8 +879,8 @@ internal fun GridCamerasPickerDialog(
             runCatching { saveFocus.requestFocus() }
         }
 
-        val selectedChannels = selectedIds.mapNotNull { byId[it] }
-        val hiddenChannels = allChannels.filter { it.id !in selectedIds }
+        val selectedChannels = selectedKeys.mapNotNull { byKey[it] }
+        val hiddenChannels = allChannels.filter { it.uniqueKey !in selectedKeys }
 
         Box(
             modifier = Modifier
@@ -697,7 +894,7 @@ internal fun GridCamerasPickerDialog(
                 border = BorderStroke(1.5.dp, TvPalette.BorderStrong),
                 shadowElevation = 10.dp,
                 modifier = Modifier
-                    .widthIn(min = 560.dp, max = 740.dp)
+                    .widthIn(min = 560.dp, max = 760.dp)
                     .heightIn(max = 490.dp)
                     .padding(16.dp)
             ) {
@@ -715,13 +912,17 @@ internal fun GridCamerasPickerDialog(
                     ) {
                         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                             Text(
-                                text = "Grid Cameras & Order",
+                                text = if (isMultiNvrMode) "Multi-NVR Cameras & Order" else "Grid Cameras & Order",
                                 color = TvPalette.TextPrimary,
                                 fontSize = 20.sp,
                                 fontWeight = FontWeight.Bold
                             )
                             Text(
-                                text = "Click a camera to hide or add it, and use Up / Down to reorder (${selectedChannels.size} of ${allChannels.size} shown)",
+                                text = if (isMultiNvrMode) {
+                                    "Pick cameras from any NVR and use Up / Down to arrange your grid (${selectedChannels.size} of ${allChannels.size} shown)"
+                                } else {
+                                    "Click a camera to hide or add it, and use Up / Down to reorder (${selectedChannels.size} of ${allChannels.size} shown)"
+                                },
                                 color = TvPalette.TextSecondary,
                                 fontSize = 13.sp
                             )
@@ -739,12 +940,12 @@ internal fun GridCamerasPickerDialog(
                                 primary = true,
                                 compact = true,
                                 modifier = Modifier.focusRequester(saveFocus),
-                                onClick = { onSave(selectedIds) }
+                                onClick = { onSave(selectedKeys) }
                             )
                             TvPillButton(
                                 label = "Show All (Reset)",
                                 compact = true,
-                                onClick = { selectedIds = allChannels.map { it.id } }
+                                onClick = { selectedKeys = allChannels.map { it.uniqueKey } }
                             )
                             Spacer(Modifier.weight(1f))
                             TvPillButton(
@@ -764,7 +965,7 @@ internal fun GridCamerasPickerDialog(
                         ) {
                             itemsIndexed(
                                 items = selectedChannels,
-                                key = { _, ch -> "sel_${ch.id}" }
+                                key = { _, ch -> "sel_${ch.uniqueKey}" }
                             ) { index, ch ->
                                 val isLastOverall = hiddenChannels.isEmpty() && index == selectedChannels.lastIndex
                                 val wrapDownModifier = if (isLastOverall) {
@@ -772,13 +973,18 @@ internal fun GridCamerasPickerDialog(
                                 } else {
                                     Modifier
                                 }
+                                val rowLabel = if (isMultiNvrMode && ch.profileName.isNotBlank()) {
+                                    "#${index + 1}   [${ch.profileName}]  ${ch.displayNumber}  ${ch.name}"
+                                } else {
+                                    "#${index + 1}   ${ch.displayNumber}  ${ch.name}"
+                                }
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                                 ) {
                                     TvPillButton(
-                                        label = "#${index + 1}   ${ch.displayNumber}  ${ch.name}",
+                                        label = rowLabel,
                                         icon = Icons.Default.Check,
                                         selected = true,
                                         compact = true,
@@ -787,8 +993,8 @@ internal fun GridCamerasPickerDialog(
                                             .weight(1f)
                                             .then(wrapDownModifier),
                                         onClick = {
-                                            if (selectedIds.size > 1) {
-                                                selectedIds = selectedIds.filterNot { it == ch.id }
+                                            if (selectedKeys.size > 1) {
+                                                selectedKeys = selectedKeys.filterNot { it == ch.uniqueKey }
                                                 runCatching { saveFocus.requestFocus() }
                                             }
                                         }
@@ -801,10 +1007,10 @@ internal fun GridCamerasPickerDialog(
                                         modifier = wrapDownModifier,
                                         onClick = {
                                             if (index > 0) {
-                                                val copy = selectedIds.toMutableList()
+                                                val copy = selectedKeys.toMutableList()
                                                 val item = copy.removeAt(index)
                                                 copy.add(index - 1, item)
-                                                selectedIds = copy
+                                                selectedKeys = copy
                                             }
                                         }
                                     )
@@ -816,10 +1022,10 @@ internal fun GridCamerasPickerDialog(
                                         modifier = wrapDownModifier,
                                         onClick = {
                                             if (index < selectedChannels.lastIndex) {
-                                                val copy = selectedIds.toMutableList()
+                                                val copy = selectedKeys.toMutableList()
                                                 val item = copy.removeAt(index)
                                                 copy.add(index + 1, item)
-                                                selectedIds = copy
+                                                selectedKeys = copy
                                             }
                                         }
                                     )
@@ -838,11 +1044,16 @@ internal fun GridCamerasPickerDialog(
                                 }
                                 itemsIndexed(
                                     items = hiddenChannels,
-                                    key = { _, ch -> "hid_${ch.id}" }
+                                    key = { _, ch -> "hid_${ch.uniqueKey}" }
                                 ) { index, ch ->
                                     val isLastOverall = index == hiddenChannels.lastIndex
+                                    val addLabel = if (isMultiNvrMode && ch.profileName.isNotBlank()) {
+                                        "Add   [${ch.profileName}]  ${ch.displayNumber}  ${ch.name}"
+                                    } else {
+                                        "Add   ${ch.displayNumber}  ${ch.name}"
+                                    }
                                     TvPillButton(
-                                        label = "Add   ${ch.displayNumber}  ${ch.name}",
+                                        label = addLabel,
                                         icon = Icons.Default.Add,
                                         compact = true,
                                         alignStart = true,
@@ -856,7 +1067,7 @@ internal fun GridCamerasPickerDialog(
                                                 }
                                             ),
                                         onClick = {
-                                            selectedIds = selectedIds + ch.id
+                                            selectedKeys = selectedKeys + ch.uniqueKey
                                             runCatching { saveFocus.requestFocus() }
                                         }
                                     )
@@ -1053,6 +1264,7 @@ private fun CameraGridTile(
     useTcp: Boolean,
     reconnectKey: Int,
     isMultiCamera: Boolean,
+    showNvrTag: Boolean,
     startupDelayMs: Long,
     modifier: Modifier = Modifier,
     compactTile: Boolean = false,
@@ -1162,8 +1374,13 @@ private fun CameraGridTile(
                         },
                         size = if (compactTile) 6.dp else 7.dp
                     )
+                    val titleText = if (showNvrTag && channel.profileName.isNotBlank()) {
+                        "${channel.profileName} · ${channel.displayNumber} ${channel.name}"
+                    } else {
+                        "${channel.displayNumber}  ${channel.name}"
+                    }
                     Text(
-                        text = "${channel.displayNumber}  ${channel.name}",
+                        text = titleText,
                         color = TvPalette.VideoOverlayText,
                         fontSize = if (compactTile) 11.5.sp else 13.5.sp,
                         fontWeight = FontWeight.SemiBold,

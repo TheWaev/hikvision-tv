@@ -78,6 +78,7 @@ Most CCTV apps are built for phones and fight you on a TV remote. **HikView TV**
 | :--- | :--- |
 | **Native Android TV OS** | Appears directly on the Android TV / Google TV home screen (`LEANBACK_LAUNCHER` + TV banner), keeps the screen awake while monitoring, and supports full D-pad & channel-key control. |
 | **Flexible Live Views** | Switch between **`1×1`**, **`2×2`**, **`3×3`**, **`4×4`**, and **`1+7` Spotlight** (1 large hero camera + up to 7 surrounding cameras). |
+| **Multi-NVR Combined View** | Combine cameras from **multiple Hikvision NVRs** into a single grid (`All NVRs`), pick and reorder cameras across NVRs, with NVR-tagged tiles and automatic per-camera routing for HD full screen, PTZ, PiP, and recordings. |
 | **Auto-Cycling Pages** | Automatically cycles through multi-page grids (e.g. 7 cameras across 2 pages of `2×2`) with configurable page dwell time (`5s`–`5m` presets or ±1s/±5s/±10s fine-tuning), live countdown, and instant **Pause / Resume**. |
 | **Custom Camera Order** | Hide unused channels and put your most important cameras (like Front Door & Driveway) into slots `#1` and `#2`. |
 | **Chromecast 4K Tuned** | Forces lightweight LQ sub-streams with software decode on `TextureView` for multi-camera grids so 2 GB RAM devices never exhaust hardware decoders or freeze; switches cleanly to hardware-decoded HD in full screen. |
@@ -122,7 +123,7 @@ Most CCTV apps are built for phones and fight you on a TV remote. **HikView TV**
 1. Grab the latest `HikViewTV-v*.apk` from [**GitHub Releases**](https://github.com/TheWaev/hikvision-tv/releases/latest).
 2. Install it onto your TV using **Downloader**, **Send Files to TV**, a USB drive, or ADB:
    ```bash
-   adb install -r HikViewTV-v2.0.2.apk
+   adb install -r HikViewTV-v2.1.0.apk
    ```
 3. Launch **HikView TV** straight from your Android TV / Google TV Apps row.
 

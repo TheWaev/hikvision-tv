@@ -58,7 +58,8 @@ fun PlaybackScreen(
     state: HikViewUiState,
     viewModel: HikViewViewModel
 ) {
-    val profile = state.activeProfile ?: return
+    val selectedChannel = state.resolvePlaybackChannel()
+    val profile = state.resolveProfileFor(selectedChannel) ?: return
     val controller = remember { VlcPlaybackController() }
     var muted by remember { mutableStateOf(false) }
     var fullScreenPlayer by remember { mutableStateOf(false) }
@@ -178,12 +179,17 @@ fun PlaybackScreen(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                items(state.channels) { ch ->
+                items(state.channels, key = { it.uniqueKey }) { ch ->
+                    val label = if (state.isMultiNvrMode && ch.profileName.isNotBlank()) {
+                        "${ch.profileName} • ${ch.displayNumber} ${ch.name}"
+                    } else {
+                        "${ch.displayNumber} ${ch.name}"
+                    }
                     TvPillButton(
-                        label = "${ch.displayNumber} ${ch.name}",
-                        selected = ch.id == state.playbackChannelId,
+                        label = label,
+                        selected = ch.uniqueKey == selectedChannel.uniqueKey,
                         compact = true,
-                        onClick = { viewModel.selectPlaybackChannel(ch.id) }
+                        onClick = { viewModel.selectPlaybackChannel(ch) }
                     )
                 }
             }

@@ -39,9 +39,9 @@ fun PipCameraScreen(
     channelIndex: Int,
     viewModel: HikViewViewModel
 ) {
-    val profile = state.activeProfile ?: return
     val channel = state.gridChannels.getOrNull(channelIndex) ?: state.gridChannels.firstOrNull() ?: return
-    var status by remember(channel.id, state.streamRefreshNonce) { mutableStateOf(StreamStatus.CONNECTING) }
+    val profile = state.resolveProfileFor(channel) ?: return
+    var status by remember(channel.uniqueKey, state.streamRefreshNonce) { mutableStateOf(StreamStatus.CONNECTING) }
 
     val rtspUrl = remember(profile, channel) {
         viewModel.buildLiveRtspUrl(channel, subStream = true)
@@ -97,7 +97,11 @@ fun PipCameraScreen(
                     size = 6.dp
                 )
                 Text(
-                    text = "${channel.displayNumber} ${channel.name}",
+                    text = if (state.isMultiNvrMode && channel.profileName.isNotBlank()) {
+                        "${channel.profileName} · ${channel.displayNumber} ${channel.name}"
+                    } else {
+                        "${channel.displayNumber} ${channel.name}"
+                    },
                     color = TvPalette.VideoOverlayText,
                     fontSize = 10.sp,
                     fontWeight = FontWeight.SemiBold,

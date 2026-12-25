@@ -85,15 +85,37 @@ data class NvrProfile(
         get() = "$httpScheme://${host.trim()}:$httpPort"
 }
 
+@Serializable
+data class CameraRef(
+    val profileId: String,
+    val channelId: Int
+) {
+    val key: String get() = "$profileId:$channelId"
+}
+
+@Serializable
+data class MultiNvrConfig(
+    val gridLayout: GridLayout = GridLayout.GRID_2X2,
+    val selectedCameras: List<CameraRef> = emptyList(),
+    val autoCycleEnabled: Boolean = false,
+    val autoCycleIntervalSeconds: Int = DEFAULT_AUTO_CYCLE_SECONDS
+)
+
 data class CameraChannel(
     val id: Int,
     val name: String,
     val online: Boolean = true,
     val mainStreamId: Int = id * 100 + 1,
     val subStreamId: Int = id * 100 + 2,
-    val supportsPtz: Boolean = true
+    val supportsPtz: Boolean = true,
+    val profileId: String = "",
+    val profileName: String = ""
 ) {
     val displayNumber: String get() = id.toString().padStart(2, '0')
+    val uniqueKey: String get() = if (profileId.isNotBlank()) "$profileId:$id" else id.toString()
+
+    fun toCameraRef(fallbackProfileId: String = ""): CameraRef =
+        CameraRef(profileId = profileId.ifBlank { fallbackProfileId }, channelId = id)
 }
 
 data class DeviceInfo(

@@ -36,8 +36,10 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onRoot
 import androidx.test.core.app.ApplicationProvider
 import app.hikviewtv.nvr.CameraChannel
+import app.hikviewtv.nvr.CameraRef
 import app.hikviewtv.nvr.DiscoveredNvr
 import app.hikviewtv.nvr.GridLayout
+import app.hikviewtv.nvr.MultiNvrConfig
 import app.hikviewtv.nvr.NvrProfile
 import app.hikviewtv.nvr.RecordingClip
 import app.hikviewtv.player.LocalPreviewVideoRenderer
@@ -49,6 +51,7 @@ import app.hikviewtv.ui.HikViewTvTheme
 import app.hikviewtv.ui.HikViewUiState
 import app.hikviewtv.ui.HikViewViewModel
 import app.hikviewtv.ui.LiveGridScreen
+import app.hikviewtv.ui.NvrSwitcherDialog
 import app.hikviewtv.ui.PlaybackScreen
 import app.hikviewtv.ui.SetupScreen
 import app.hikviewtv.ui.TvPalette
@@ -284,8 +287,63 @@ class UiPreviewScreenshotTest {
         captureIfEnabled("1080p_grid_editor.png", isModalDialog = true) {
             GridCamerasPickerDialog(
                 allChannels = sampleChannels,
-                initialSelectedIds = listOf(1, 2, 3, 4, 5, 6),
+                initialSelectedKeys = listOf("1", "2", "3", "4", "5", "6"),
                 onSave = {},
+                onDismiss = {}
+            )
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w960dp-h540dp-land-xhdpi")
+    fun capture_1080p_multiNvrLiveGrid() {
+        val vm = createSilentViewModel()
+        val houseNvr = baseProfile.copy(id = "nvr-house", name = "House NVR", host = "192.168.1.64")
+        val garageNvr = baseProfile.copy(id = "nvr-garage", name = "Garage NVR", host = "192.168.1.65")
+        val mixedChannels = listOf(
+            CameraChannel(id = 1, name = "Front Door", profileId = houseNvr.id, profileName = "House"),
+            CameraChannel(id = 1, name = "Garage Bay", profileId = garageNvr.id, profileName = "Garage"),
+            CameraChannel(id = 2, name = "Driveway", profileId = houseNvr.id, profileName = "House"),
+            CameraChannel(id = 2, name = "Rear Gate", profileId = garageNvr.id, profileName = "Garage"),
+            CameraChannel(id = 3, name = "Back Garden", profileId = houseNvr.id, profileName = "House")
+        )
+        val state = HikViewUiState(
+            screen = AppScreen.LiveGrid,
+            profiles = listOf(houseNvr, garageNvr),
+            activeProfile = houseNvr,
+            isMultiNvrMode = true,
+            multiNvrConfig = MultiNvrConfig(
+                gridLayout = GridLayout.GRID_2X2,
+                selectedCameras = listOf(
+                    CameraRef(houseNvr.id, 1),
+                    CameraRef(garageNvr.id, 1),
+                    CameraRef(houseNvr.id, 2),
+                    CameraRef(garageNvr.id, 2),
+                    CameraRef(houseNvr.id, 3)
+                ),
+                autoCycleEnabled = true,
+                autoCycleIntervalSeconds = 15
+            ),
+            channels = mixedChannels
+        )
+        captureIfEnabled("1080p_multi_nvr_grid.png") {
+            LiveGridScreen(state = state, viewModel = vm, showControlsOverlay = false, onDismissControls = {}, onEnterPip = {})
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w960dp-h540dp-land-xhdpi")
+    fun capture_1080p_nvrSwitcherDialog() {
+        val houseNvr = baseProfile.copy(id = "nvr-house", name = "House NVR", host = "192.168.1.64")
+        val garageNvr = baseProfile.copy(id = "nvr-garage", name = "Garage NVR", host = "192.168.1.65")
+        captureIfEnabled("1080p_nvr_switcher.png", isModalDialog = true) {
+            NvrSwitcherDialog(
+                profiles = listOf(houseNvr, garageNvr),
+                activeProfileId = houseNvr.id,
+                isMultiNvrMode = true,
+                onSelectMultiNvr = {},
+                onSelectProfile = {},
+                onAddNvr = {},
                 onDismiss = {}
             )
         }

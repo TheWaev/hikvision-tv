@@ -12,8 +12,8 @@ android {
         applicationId = "app.hikviewtv"
         minSdk = 26
         targetSdk = 36
-        versionCode = 11
-        versionName = "2.0.2"
+        versionCode = 12
+        versionName = "2.1.0"
 
         ndk {
             abiFilters += listOf("armeabi-v7a", "arm64-v8a")
