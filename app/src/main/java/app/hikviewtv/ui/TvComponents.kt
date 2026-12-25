@@ -77,10 +77,12 @@ fun TvPillButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     icon: ImageVector? = null,
+    trailingIcon: ImageVector? = null,
     selected: Boolean = false,
     primary: Boolean = false,
     danger: Boolean = false,
     enabled: Boolean = true,
+    dimmed: Boolean = false,
     compact: Boolean = false
 ) {
     val interactionSource = remember { MutableInteractionSource() }
@@ -90,6 +92,8 @@ fun TvPillButton(
     val bgColor by animateColorAsState(
         targetValue = when {
             !enabled -> TvPalette.Surface.copy(alpha = 0.5f)
+            dimmed && focused -> TvPalette.SurfaceFocused
+            dimmed -> TvPalette.Surface.copy(alpha = 0.65f)
             focused && danger -> TvPalette.DangerRed
             focused -> TvPalette.Accent
             primary -> TvPalette.Accent.copy(alpha = 0.22f)
@@ -100,6 +104,8 @@ fun TvPillButton(
     )
     val contentColor = when {
         !enabled -> TvPalette.TextSecondary
+        dimmed && focused -> TvPalette.TextPrimary.copy(alpha = 0.85f)
+        dimmed -> TvPalette.TextSecondary.copy(alpha = 0.45f)
         focused && danger -> Color.White
         focused -> TvPalette.AccentDark
         selected || primary -> TvPalette.Accent
@@ -107,16 +113,19 @@ fun TvPillButton(
     }
     val borderColor = when {
         focused -> Color.White
+        dimmed -> TvPalette.Border.copy(alpha = 0.5f)
         selected -> TvPalette.Accent
         primary -> TvPalette.Accent.copy(alpha = 0.7f)
         danger -> TvPalette.DangerRed.copy(alpha = 0.6f)
         else -> TvPalette.Border
     }
 
+    val iconOnly = label.isBlank()
+
     Surface(
         modifier = modifier
             .scale(scale)
-            .defaultMinSize(minHeight = if (compact) 38.dp else 44.dp)
+            .defaultMinSize(minHeight = if (compact) 36.dp else 44.dp)
             .clickable(
                 enabled = enabled,
                 interactionSource = interactionSource,
@@ -129,8 +138,13 @@ fun TvPillButton(
     ) {
         Row(
             modifier = Modifier.padding(
-                horizontal = if (compact) 11.dp else 16.dp,
-                vertical = if (compact) 8.dp else 10.dp
+                horizontal = when {
+                    iconOnly && compact -> 8.dp
+                    iconOnly -> 12.dp
+                    compact -> 9.dp
+                    else -> 16.dp
+                },
+                vertical = if (compact) 7.dp else 10.dp
             ),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.Center
@@ -138,20 +152,35 @@ fun TvPillButton(
             if (icon != null) {
                 Icon(
                     imageVector = icon,
+                    contentDescription = if (iconOnly) null else null,
+                    tint = contentColor,
+                    modifier = Modifier.size(if (compact) 16.dp else 19.dp)
+                )
+                if (!iconOnly) {
+                    Spacer(Modifier.width(if (compact) 5.dp else 8.dp))
+                }
+            }
+            if (!iconOnly) {
+                Text(
+                    text = label,
+                    color = contentColor,
+                    fontSize = if (compact) 13.sp else 15.sp,
+                    fontWeight = if (focused || selected || primary) FontWeight.Bold else FontWeight.Medium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            if (trailingIcon != null) {
+                if (!iconOnly) {
+                    Spacer(Modifier.width(if (compact) 4.dp else 6.dp))
+                }
+                Icon(
+                    imageVector = trailingIcon,
                     contentDescription = null,
                     tint = contentColor,
-                    modifier = Modifier.size(if (compact) 17.dp else 19.dp)
+                    modifier = Modifier.size(if (compact) 16.dp else 19.dp)
                 )
-                Spacer(Modifier.width(if (compact) 6.dp else 8.dp))
             }
-            Text(
-                text = label,
-                color = contentColor,
-                fontSize = if (compact) 13.5.sp else 15.sp,
-                fontWeight = if (focused || selected || primary) FontWeight.Bold else FontWeight.Medium,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
         }
     }
 }

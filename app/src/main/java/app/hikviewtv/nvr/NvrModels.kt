@@ -32,6 +32,29 @@ enum class PipSize(val label: String, val widthDp: Int, val heightDp: Int) {
     fun next(): PipSize = entries[(ordinal + 1) % entries.size]
 }
 
+const val MIN_AUTO_CYCLE_SECONDS = 5
+const val MAX_AUTO_CYCLE_SECONDS = 300
+const val DEFAULT_AUTO_CYCLE_SECONDS = 15
+val AUTO_CYCLE_PRESETS_SECONDS = listOf(5, 10, 15, 20, 30, 45, 60, 90, 120, 300)
+
+fun clampAutoCycleSeconds(seconds: Int): Int =
+    seconds.coerceIn(MIN_AUTO_CYCLE_SECONDS, MAX_AUTO_CYCLE_SECONDS)
+
+fun formatAutoCycleSeconds(seconds: Int): String {
+    val clamped = clampAutoCycleSeconds(seconds)
+    return when {
+        clamped < 60 -> "${clamped}s"
+        clamped % 60 == 0 -> "${clamped / 60}m"
+        else -> "${clamped / 60}m ${clamped % 60}s"
+    }
+}
+
+fun nextAutoCyclePreset(currentSeconds: Int): Int {
+    val clamped = clampAutoCycleSeconds(currentSeconds)
+    return AUTO_CYCLE_PRESETS_SECONDS.firstOrNull { it > clamped }
+        ?: AUTO_CYCLE_PRESETS_SECONDS.first()
+}
+
 @Serializable
 data class NvrProfile(
     val id: String = UUID.randomUUID().toString(),
@@ -47,6 +70,8 @@ data class NvrProfile(
     val preferSubStreamInFullScreen: Boolean = false,
     val gridLayout: GridLayout = GridLayout.GRID_2X2,
     val gridChannelIds: List<Int> = emptyList(),
+    val autoCycleEnabled: Boolean = false,
+    val autoCycleIntervalSeconds: Int = DEFAULT_AUTO_CYCLE_SECONDS,
     val pipCorner: PipCorner = PipCorner.BOTTOM_RIGHT,
     val pipSize: PipSize = PipSize.MEDIUM
 ) {

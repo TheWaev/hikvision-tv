@@ -92,6 +92,28 @@ class ProfileStore(private val context: Context) {
         }
     }
 
+    suspend fun updateActiveAutoCycle(
+        enabled: Boolean? = null,
+        intervalSeconds: Int? = null
+    ) {
+        context.nvrDataStore.edit { prefs ->
+            val current = decode(prefs[stateKey])
+            val active = current.activeProfile ?: return@edit
+            val updated = current.profiles.map {
+                if (it.id == active.id) {
+                    it.copy(
+                        autoCycleEnabled = enabled ?: it.autoCycleEnabled,
+                        autoCycleIntervalSeconds = intervalSeconds?.let(::clampAutoCycleSeconds)
+                            ?: it.autoCycleIntervalSeconds
+                    )
+                } else {
+                    it
+                }
+            }
+            prefs[stateKey] = json.encodeToString(current.copy(profiles = updated))
+        }
+    }
+
     private fun decode(raw: String?): StoredNvrState {
         if (raw.isNullOrBlank()) return StoredNvrState()
         return runCatching { json.decodeFromString<StoredNvrState>(raw) }

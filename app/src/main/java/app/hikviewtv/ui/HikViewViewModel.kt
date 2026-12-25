@@ -13,6 +13,7 @@ import app.hikviewtv.nvr.LanDiscovery
 import app.hikviewtv.nvr.NvrProfile
 import app.hikviewtv.nvr.ProfileStore
 import app.hikviewtv.nvr.RecordingClip
+import app.hikviewtv.nvr.clampAutoCycleSeconds
 import app.hikviewtv.setup.PhoneSetupServer
 import app.hikviewtv.setup.QrCodeGenerator
 import kotlinx.coroutines.Job
@@ -42,6 +43,7 @@ data class HikViewUiState(
     val isLoadingChannels: Boolean = false,
     val channelError: String? = null,
     val gridPage: Int = 0,
+    val autoCycleResetNonce: Int = 0,
     val focusedGridChannelIndex: Int = 0,
     val streamRefreshNonce: Int = 0,
     val liveMuted: Boolean = true,
@@ -72,6 +74,12 @@ data class HikViewUiState(
             val byId = channels.associateBy { it.id }
             val ordered = selectedIds.mapNotNull { byId[it] }
             return ordered.ifEmpty { channels }
+        }
+
+    val totalGridPages: Int
+        get() {
+            val pageSize = activeProfile?.gridLayout?.pageSize ?: GridLayout.GRID_2X2.pageSize
+            return ((gridChannels.size + pageSize - 1) / pageSize).coerceAtLeast(1)
         }
 }
 
@@ -436,7 +444,8 @@ class HikViewViewModel(application: Application) : AndroidViewModel(application)
             _uiState.update { state ->
                 state.copy(
                     activeProfile = state.activeProfile?.copy(gridLayout = layout),
-                    gridPage = 0
+                    gridPage = 0,
+                    autoCycleResetNonce = state.autoCycleResetNonce + 1
                 )
             }
         }
@@ -455,18 +464,54 @@ class HikViewViewModel(application: Application) : AndroidViewModel(application)
                 state.copy(
                     activeProfile = state.activeProfile?.copy(gridChannelIds = normalized),
                     gridPage = 0,
-                    focusedGridChannelIndex = 0
+                    focusedGridChannelIndex = 0,
+                    autoCycleResetNonce = state.autoCycleResetNonce + 1
                 )
             }
         }
     }
 
-    fun stepGridPage(delta: Int) {
+    fun toggleAutoCycle(): Boolean {
+        val next = !(_uiState.value.activeProfile?.autoCycleEnabled ?: false)
+        setAutoCycleEnabled(next)
+        return next
+    }
+
+    fun setAutoCycleEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            store.updateActiveAutoCycle(enabled = enabled)
+            _uiState.update { state ->
+                state.copy(
+                    activeProfile = state.activeProfile?.copy(autoCycleEnabled = enabled),
+                    autoCycleResetNonce = state.autoCycleResetNonce + 1
+                )
+            }
+        }
+    }
+
+    fun setAutoCycleIntervalSeconds(seconds: Int) {
+        val clamped = clampAutoCycleSeconds(seconds)
+        viewModelScope.launch {
+            store.updateActiveAutoCycle(intervalSeconds = clamped)
+            _uiState.update { state ->
+                state.copy(
+                    activeProfile = state.activeProfile?.copy(autoCycleIntervalSeconds = clamped),
+                    autoCycleResetNonce = state.autoCycleResetNonce + 1
+                )
+            }
+        }
+    }
+
+    fun stepGridPage(delta: Int, manual: Boolean = true) {
         val state = _uiState.value
-        val pageSize = state.activeProfile?.gridLayout?.pageSize ?: 4
-        val totalPages = ((state.gridChannels.size + pageSize - 1) / pageSize).coerceAtLeast(1)
+        val totalPages = state.totalGridPages
         val next = (state.gridPage + delta + totalPages) % totalPages
-        _uiState.update { it.copy(gridPage = next) }
+        _uiState.update {
+            it.copy(
+                gridPage = next,
+                autoCycleResetNonce = if (manual) it.autoCycleResetNonce + 1 else it.autoCycleResetNonce
+            )
+        }
     }
 
     fun refreshLiveStreams() {

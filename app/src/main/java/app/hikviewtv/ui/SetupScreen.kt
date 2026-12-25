@@ -45,6 +45,8 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import app.hikviewtv.nvr.formatAutoCycleSeconds
+import app.hikviewtv.nvr.nextAutoCyclePreset
 import app.hikviewtv.setup.QrCodeGenerator
 
 @Composable
@@ -436,7 +438,7 @@ fun SetupScreen(
                         )
                     }
 
-                    // Floating PiP corner & size toggles
+                    // Floating PiP toggles
                     Row(
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                         verticalAlignment = Alignment.CenterVertically
@@ -453,6 +455,30 @@ fun SetupScreen(
                             compact = true,
                             onClick = {
                                 viewModel.updateDraft { it.copy(pipSize = it.pipSize.next()) }
+                            }
+                        )
+                    }
+
+                    // Multi-page grid auto-cycle toggles
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        TvPillButton(
+                            label = if (draft.autoCycleEnabled) "Auto-Cycle: On" else "Auto-Cycle: Off",
+                            selected = draft.autoCycleEnabled,
+                            compact = true,
+                            onClick = {
+                                viewModel.updateDraft { it.copy(autoCycleEnabled = !it.autoCycleEnabled) }
+                            }
+                        )
+                        TvPillButton(
+                            label = "Cycle Time: ${formatAutoCycleSeconds(draft.autoCycleIntervalSeconds)}",
+                            compact = true,
+                            onClick = {
+                                viewModel.updateDraft {
+                                    it.copy(autoCycleIntervalSeconds = nextAutoCyclePreset(it.autoCycleIntervalSeconds))
+                                }
                             }
                         )
                     }

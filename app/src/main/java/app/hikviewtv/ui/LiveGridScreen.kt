@@ -30,9 +30,12 @@ import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PictureInPictureAlt
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Timer
 import androidx.compose.material.icons.filled.VideocamOff
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -41,26 +44,34 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.input.key.Key
-import androidx.compose.ui.input.key.KeyEventType
-import androidx.compose.ui.input.key.key
-import androidx.compose.ui.input.key.onPreviewKeyEvent
-import androidx.compose.ui.input.key.type
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
+import app.hikviewtv.nvr.AUTO_CYCLE_PRESETS_SECONDS
 import app.hikviewtv.nvr.CameraChannel
+import app.hikviewtv.nvr.DEFAULT_AUTO_CYCLE_SECONDS
 import app.hikviewtv.nvr.GridLayout
+import app.hikviewtv.nvr.MAX_AUTO_CYCLE_SECONDS
+import app.hikviewtv.nvr.MIN_AUTO_CYCLE_SECONDS
+import app.hikviewtv.nvr.clampAutoCycleSeconds
+import app.hikviewtv.nvr.formatAutoCycleSeconds
 import app.hikviewtv.player.StreamStatus
 import app.hikviewtv.player.VlcVideoSurface
 import kotlinx.coroutines.delay
@@ -78,23 +89,81 @@ fun LiveGridScreen(
     val allChannels = state.channels
     val channels = state.gridChannels
     val pageSize = layout.pageSize
-    val totalPages = ((channels.size + pageSize - 1) / pageSize).coerceAtLeast(1)
+    val totalPages = state.totalGridPages
     val safePage = state.gridPage.coerceIn(0, totalPages - 1)
     val pageStart = safePage * pageSize
     val visibleChannels = channels.drop(pageStart).take(pageSize)
 
+    val autoCycleEnabled = profile?.autoCycleEnabled == true
+    val autoCycleIntervalSeconds = clampAutoCycleSeconds(
+        profile?.autoCycleIntervalSeconds ?: DEFAULT_AUTO_CYCLE_SECONDS
+    )
+
     val firstTileFocus = remember { FocusRequester() }
     var showHintBar by remember { mutableStateOf(true) }
     var showCameraPicker by remember { mutableStateOf(false) }
+    var showCycleDialog by remember { mutableStateOf(false) }
+    var isTopBarFocused by remember { mutableStateOf(false) }
+    var hasGridTileFocus by remember { mutableStateOf(false) }
+
+    val lifecycleOwner = LocalLifecycleOwner.current
+    var isStarted by remember {
+        mutableStateOf(lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED))
+    }
+    LaunchedEffect(lifecycleOwner) {
+        lifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            isStarted = true
+            try {
+                kotlinx.coroutines.awaitCancellation()
+            } finally {
+                isStarted = false
+            }
+        }
+    }
+
+    val anyDialogOpen = showCameraPicker || showCycleDialog
+    val autoCycleActive = isStarted &&
+        totalPages > 1 &&
+        autoCycleEnabled &&
+        !anyDialogOpen &&
+        channels.isNotEmpty()
+
+    var secondsRemaining by remember(autoCycleIntervalSeconds) {
+        mutableIntStateOf(autoCycleIntervalSeconds)
+    }
+
+    LaunchedEffect(autoCycleActive, safePage, autoCycleIntervalSeconds, state.autoCycleResetNonce) {
+        secondsRemaining = autoCycleIntervalSeconds
+        if (!autoCycleActive) return@LaunchedEffect
+        while (secondsRemaining > 0) {
+            delay(1_000L)
+            secondsRemaining -= 1
+        }
+        viewModel.stepGridPage(1, manual = false)
+    }
 
     LaunchedEffect(Unit) {
         delay(6_000L)
         showHintBar = false
     }
 
-    LaunchedEffect(visibleChannels.size, safePage, showControlsOverlay, showCameraPicker) {
-        if (!showControlsOverlay && !showCameraPicker && visibleChannels.isNotEmpty()) {
+    // Request focus on the first camera tile when the grid opens or a dialog closes,
+    // without yanking focus away if the user is navigating the top bar during auto-cycling.
+    LaunchedEffect(visibleChannels.size, showControlsOverlay, anyDialogOpen) {
+        if (!showControlsOverlay && !anyDialogOpen && visibleChannels.isNotEmpty() && !isTopBarFocused) {
+            delay(40L)
             runCatching { firstTileFocus.requestFocus() }
+        }
+    }
+
+    // If auto-cycling switches to a shorter final page (e.g. 3 cams on page 2) while tile #4 had focus,
+    // gently move focus to tile #1 instead of leaving focus nowhere.
+    LaunchedEffect(safePage) {
+        if (!anyDialogOpen && !isTopBarFocused && visibleChannels.isNotEmpty()) {
+            delay(60L)
+            if (!isTopBarFocused && !hasGridTileFocus) {
+                runCatching { firstTileFocus.requestFocus() }
+            }
         }
     }
 
@@ -107,12 +176,14 @@ fun LiveGridScreen(
             // Compact top bar (always accessible via D-pad Up or Menu button)
             Surface(
                 color = TvPalette.Bg.copy(alpha = 0.94f),
-                modifier = Modifier.fillMaxWidth()
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .onFocusChanged { isTopBarFocused = it.hasFocus }
             ) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 8.dp),
+                        .padding(horizontal = 14.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
@@ -120,15 +191,15 @@ fun LiveGridScreen(
                     Row(
                         modifier = Modifier
                             .weight(1f, fill = false)
-                            .padding(end = 10.dp),
+                            .padding(end = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        horizontalArrangement = Arrangement.spacedBy(7.dp)
                     ) {
                         StatusDot(color = TvPalette.LiveGreen, size = 9.dp)
                         Text(
                             text = profile?.name ?: "HikView TV",
                             color = TvPalette.TextPrimary,
-                            fontSize = 16.sp,
+                            fontSize = 15.sp,
                             fontWeight = FontWeight.Bold,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
@@ -143,7 +214,7 @@ fun LiveGridScreen(
                             Text(
                                 text = countText,
                                 color = TvPalette.TextSecondary,
-                                fontSize = 13.sp,
+                                fontSize = 12.5.sp,
                                 maxLines = 1
                             )
                         }
@@ -151,7 +222,7 @@ fun LiveGridScreen(
 
                     // Grid & action controls
                     Row(
-                        horizontalArrangement = Arrangement.spacedBy(5.dp),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         GridLayout.entries.forEach { gridOption ->
@@ -169,16 +240,29 @@ fun LiveGridScreen(
                         if (totalPages > 1) {
                             Spacer(Modifier.width(2.dp))
                             TvPillButton(
-                                label = "${safePage + 1}/$totalPages",
+                                label = "",
                                 icon = Icons.AutoMirrored.Filled.KeyboardArrowLeft,
                                 compact = true,
-                                onClick = { viewModel.stepGridPage(-1) }
+                                onClick = { viewModel.stepGridPage(-1, manual = true) }
                             )
                             TvPillButton(
-                                label = "Next",
-                                icon = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                                label = "${safePage + 1}/$totalPages",
+                                trailingIcon = Icons.AutoMirrored.Filled.KeyboardArrowRight,
                                 compact = true,
-                                onClick = { viewModel.stepGridPage(1) }
+                                onClick = { viewModel.stepGridPage(1, manual = true) }
+                            )
+                            TvPillButton(
+                                label = if (autoCycleEnabled) "${secondsRemaining}s" else "Cycle",
+                                icon = if (autoCycleEnabled) Icons.Default.Pause else Icons.Default.PlayArrow,
+                                selected = autoCycleEnabled,
+                                compact = true,
+                                onClick = { viewModel.toggleAutoCycle() }
+                            )
+                            TvPillButton(
+                                label = formatAutoCycleSeconds(autoCycleIntervalSeconds),
+                                icon = Icons.Default.Timer,
+                                compact = true,
+                                onClick = { showCycleDialog = true }
                             )
                         }
 
@@ -208,7 +292,7 @@ fun LiveGridScreen(
                             onClick = { viewModel.openPlayback() }
                         )
                         TvPillButton(
-                            label = "Refresh",
+                            label = if (totalPages > 1) "" else "Refresh",
                             icon = Icons.Default.Refresh,
                             compact = true,
                             onClick = { viewModel.refreshLiveStreams() }
@@ -229,6 +313,7 @@ fun LiveGridScreen(
                     .weight(1f)
                     .fillMaxWidth()
                     .padding(6.dp)
+                    .onFocusChanged { hasGridTileFocus = it.hasFocus }
             ) {
                 when {
                     state.isLoadingChannels && channels.isEmpty() -> {
@@ -334,7 +419,7 @@ fun LiveGridScreen(
 
         // Brief auto-hiding remote hint at the bottom
         AnimatedVisibility(
-            visible = showHintBar && channels.isNotEmpty() && !showCameraPicker,
+            visible = showHintBar && channels.isNotEmpty() && !anyDialogOpen,
             enter = fadeIn(),
             exit = fadeOut(),
             modifier = Modifier
@@ -346,7 +431,11 @@ fun LiveGridScreen(
                 shape = RoundedCornerShape(20.dp)
             ) {
                 Text(
-                    text = "OK: Full Screen   •   1–9: Jump to Camera   •   CH+/−: Next Page   •   Up: Cams, PiP & Controls",
+                    text = if (totalPages > 1) {
+                        "OK: Full Screen   •   1–9: Jump to Camera   •   CH+/−: Page   •   Up: Auto-Cycle, Cams & PiP"
+                    } else {
+                        "OK: Full Screen   •   1–9: Jump to Camera   •   Up: Cams, PiP & Controls"
+                    },
                     color = TvPalette.TextSecondary,
                     fontSize = 13.sp,
                     modifier = Modifier.padding(horizontal = 18.dp, vertical = 7.dp)
@@ -355,7 +444,7 @@ fun LiveGridScreen(
         }
 
         if (showCameraPicker && allChannels.isNotEmpty()) {
-            GridCamerasPickerOverlay(
+            GridCamerasPickerDialog(
                 allChannels = allChannels,
                 initialSelectedIds = channels.map { it.id },
                 onSave = { orderedIds ->
@@ -365,11 +454,24 @@ fun LiveGridScreen(
                 onDismiss = { showCameraPicker = false }
             )
         }
+
+        if (showCycleDialog && totalPages > 1) {
+            AutoCycleDialog(
+                layoutLabel = layout.label,
+                cameraCount = channels.size,
+                totalPages = totalPages,
+                enabled = autoCycleEnabled,
+                intervalSeconds = autoCycleIntervalSeconds,
+                onSetEnabled = { viewModel.setAutoCycleEnabled(it) },
+                onSetInterval = { viewModel.setAutoCycleIntervalSeconds(it) },
+                onDismiss = { showCycleDialog = false }
+            )
+        }
     }
 }
 
 @Composable
-private fun GridCamerasPickerOverlay(
+private fun GridCamerasPickerDialog(
     allChannels: List<CameraChannel>,
     initialSelectedIds: List<Int>,
     onSave: (List<Int>) -> Unit,
@@ -383,182 +485,374 @@ private fun GridCamerasPickerOverlay(
     }
     val saveFocus = remember { FocusRequester() }
 
-    LaunchedEffect(Unit) {
-        runCatching { saveFocus.requestFocus() }
-    }
-
-    val selectedChannels = selectedIds.mapNotNull { byId[it] }
-    val hiddenChannels = allChannels.filter { it.id !in selectedIds }
-
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(Color.Black.copy(alpha = 0.82f))
-            .onPreviewKeyEvent { event ->
-                if (event.type == KeyEventType.KeyDown &&
-                    (event.key == Key.Back || event.key == Key.Escape)
-                ) {
-                    onDismiss()
-                    true
-                } else {
-                    false
-                }
-            },
-        contentAlignment = Alignment.Center
+    // Use a real Dialog window so Android TV D-pad focus is completely trapped inside the editor
+    // and can never escape into the camera grid behind it.
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(
+            usePlatformDefaultWidth = false,
+            dismissOnBackPress = true,
+            dismissOnClickOutside = false
+        )
     ) {
-        Surface(
-            color = TvPalette.Surface,
-            shape = RoundedCornerShape(16.dp),
-            border = BorderStroke(1.5.dp, TvPalette.Accent.copy(alpha = 0.6f)),
+        LaunchedEffect(Unit) {
+            delay(60L)
+            runCatching { saveFocus.requestFocus() }
+        }
+
+        val selectedChannels = selectedIds.mapNotNull { byId[it] }
+        val hiddenChannels = allChannels.filter { it.id !in selectedIds }
+
+        Box(
             modifier = Modifier
-                .widthIn(min = 560.dp, max = 720.dp)
-                .heightIn(max = 560.dp)
-                .padding(24.dp)
+                .fillMaxSize()
+                .background(Color.Black.copy(alpha = 0.84f)),
+            contentAlignment = Alignment.Center
         ) {
-            Column(
-                modifier = Modifier.padding(22.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
+            Surface(
+                color = TvPalette.Surface,
+                shape = RoundedCornerShape(16.dp),
+                border = BorderStroke(1.5.dp, TvPalette.Accent.copy(alpha = 0.65f)),
+                modifier = Modifier
+                    .widthIn(min = 580.dp, max = 760.dp)
+                    .heightIn(max = 500.dp)
+                    .padding(18.dp)
             ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+                Column(
+                    modifier = Modifier.padding(20.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    Column {
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         Text(
                             text = "Grid Cameras & Order",
                             color = TvPalette.TextPrimary,
-                            fontSize = 21.sp,
+                            fontSize = 20.sp,
                             fontWeight = FontWeight.Bold
                         )
                         Text(
-                            text = "Pick which cameras appear in the grid and use ↑ / ↓ to reorder slots (${selectedChannels.size} of ${allChannels.size} shown)",
+                            text = "Select cameras for the grid and use Up / Down to reorder (${selectedChannels.size} of ${allChannels.size} shown)",
                             color = TvPalette.TextSecondary,
                             fontSize = 13.sp
                         )
                     }
-                }
 
-                LazyColumn(
-                    modifier = Modifier
-                        .weight(1f, fill = false)
-                        .fillMaxWidth(),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                    // Keep Save / Reset / Cancel right above the list so Save Grid is always one press away
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        TvPillButton(
+                            label = "Save Grid",
+                            icon = Icons.Default.Check,
+                            primary = true,
+                            compact = true,
+                            modifier = Modifier.focusRequester(saveFocus),
+                            onClick = { onSave(selectedIds) }
+                        )
+                        TvPillButton(
+                            label = "Show All (Reset)",
+                            compact = true,
+                            onClick = { selectedIds = allChannels.map { it.id } }
+                        )
+                        Spacer(Modifier.weight(1f))
+                        TvPillButton(
+                            label = "Cancel",
+                            compact = true,
+                            onClick = onDismiss
+                        )
+                    }
+
+                    LazyColumn(
+                        modifier = Modifier
+                            .weight(1f, fill = false)
+                            .fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        itemsIndexed(
+                            items = selectedChannels,
+                            key = { _, ch -> "sel_${ch.id}" }
+                        ) { index, ch ->
+                            val isLastOverall = hiddenChannels.isEmpty() && index == selectedChannels.lastIndex
+                            val wrapDownModifier = if (isLastOverall) {
+                                Modifier.focusProperties { down = saveFocus }
+                            } else {
+                                Modifier
+                            }
+                            Surface(
+                                color = TvPalette.SurfaceHigh,
+                                shape = RoundedCornerShape(10.dp),
+                                border = BorderStroke(1.dp, TvPalette.Accent.copy(alpha = 0.4f)),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 8.dp, vertical = 5.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    TvPillButton(
+                                        label = "#${index + 1}  ${ch.displayNumber} ${ch.name}",
+                                        icon = Icons.Default.Check,
+                                        selected = true,
+                                        compact = true,
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .then(wrapDownModifier),
+                                        onClick = {
+                                            if (selectedIds.size > 1) {
+                                                selectedIds = selectedIds.filterNot { it == ch.id }
+                                                runCatching { saveFocus.requestFocus() }
+                                            }
+                                        }
+                                    )
+                                    // Keep Up/Down focusable (dimmed at edges) so moving an item to slot #1
+                                    // or the last slot never disables the button and drops D-pad focus.
+                                    TvPillButton(
+                                        label = "Up",
+                                        icon = Icons.Default.ArrowUpward,
+                                        compact = true,
+                                        dimmed = index == 0,
+                                        modifier = wrapDownModifier,
+                                        onClick = {
+                                            if (index > 0) {
+                                                val copy = selectedIds.toMutableList()
+                                                val item = copy.removeAt(index)
+                                                copy.add(index - 1, item)
+                                                selectedIds = copy
+                                            }
+                                        }
+                                    )
+                                    TvPillButton(
+                                        label = "Down",
+                                        icon = Icons.Default.ArrowDownward,
+                                        compact = true,
+                                        dimmed = index == selectedChannels.lastIndex,
+                                        modifier = wrapDownModifier,
+                                        onClick = {
+                                            if (index < selectedChannels.lastIndex) {
+                                                val copy = selectedIds.toMutableList()
+                                                val item = copy.removeAt(index)
+                                                copy.add(index + 1, item)
+                                                selectedIds = copy
+                                            }
+                                        }
+                                    )
+                                }
+                            }
+                        }
+
+                        if (hiddenChannels.isNotEmpty()) {
+                            item(key = "hidden_header") {
+                                Text(
+                                    text = "Hidden from Grid (click to add back)",
+                                    color = TvPalette.TextSecondary,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    modifier = Modifier.padding(top = 6.dp, start = 4.dp)
+                                )
+                            }
+                            itemsIndexed(
+                                items = hiddenChannels,
+                                key = { _, ch -> "hid_${ch.id}" }
+                            ) { index, ch ->
+                                val isLastOverall = index == hiddenChannels.lastIndex
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    TvPillButton(
+                                        label = "Add  ${ch.displayNumber} ${ch.name}",
+                                        icon = Icons.Default.Add,
+                                        compact = true,
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .then(
+                                                if (isLastOverall) {
+                                                    Modifier.focusProperties { down = saveFocus }
+                                                } else {
+                                                    Modifier
+                                                }
+                                            ),
+                                        onClick = {
+                                            selectedIds = selectedIds + ch.id
+                                            runCatching { saveFocus.requestFocus() }
+                                        }
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun AutoCycleDialog(
+    layoutLabel: String,
+    cameraCount: Int,
+    totalPages: Int,
+    enabled: Boolean,
+    intervalSeconds: Int,
+    onSetEnabled: (Boolean) -> Unit,
+    onSetInterval: (Int) -> Unit,
+    onDismiss: () -> Unit
+) {
+    val toggleFocus = remember { FocusRequester() }
+
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(
+            usePlatformDefaultWidth = false,
+            dismissOnBackPress = true,
+            dismissOnClickOutside = false
+        )
+    ) {
+        LaunchedEffect(Unit) {
+            delay(60L)
+            runCatching { toggleFocus.requestFocus() }
+        }
+
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(Color.Black.copy(alpha = 0.84f)),
+            contentAlignment = Alignment.Center
+        ) {
+            Surface(
+                color = TvPalette.Surface,
+                shape = RoundedCornerShape(16.dp),
+                border = BorderStroke(1.5.dp, TvPalette.Accent.copy(alpha = 0.65f)),
+                modifier = Modifier
+                    .widthIn(min = 560.dp, max = 680.dp)
+                    .padding(20.dp)
+            ) {
+                Column(
+                    modifier = Modifier.padding(22.dp),
+                    verticalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
-                    itemsIndexed(
-                        items = selectedChannels,
-                        key = { _, ch -> "sel_${ch.id}" }
-                    ) { index, ch ->
+                    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        Text(
+                            text = "Auto-Cycle $layoutLabel Pages",
+                            color = TvPalette.TextPrimary,
+                            fontSize = 20.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            text = "Cycles automatically across all $totalPages pages ($cameraCount cameras). You can pause anytime from the top bar or remote Play/Pause.",
+                            color = TvPalette.TextSecondary,
+                            fontSize = 13.sp
+                        )
+                    }
+
+                    // Status toggle + current duration
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        TvPillButton(
+                            label = if (enabled) "Pause Auto-Cycle" else "Start Auto-Cycle",
+                            icon = if (enabled) Icons.Default.Pause else Icons.Default.PlayArrow,
+                            primary = !enabled,
+                            selected = enabled,
+                            modifier = Modifier.focusRequester(toggleFocus),
+                            onClick = { onSetEnabled(!enabled) }
+                        )
                         Surface(
                             color = TvPalette.SurfaceHigh,
                             shape = RoundedCornerShape(10.dp),
-                            border = BorderStroke(1.dp, TvPalette.Accent.copy(alpha = 0.45f)),
-                            modifier = Modifier.fillMaxWidth()
+                            border = BorderStroke(1.dp, TvPalette.Border)
                         ) {
                             Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 10.dp, vertical = 7.dp),
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
-                                TvPillButton(
-                                    label = "#${index + 1}  ${ch.displayNumber} ${ch.name}",
-                                    icon = Icons.Default.Check,
-                                    selected = true,
-                                    compact = true,
-                                    modifier = Modifier.weight(1f),
-                                    onClick = {
-                                        if (selectedIds.size > 1) {
-                                            selectedIds = selectedIds.filterNot { it == ch.id }
-                                        }
-                                    }
+                                Icon(
+                                    imageVector = Icons.Default.Timer,
+                                    contentDescription = null,
+                                    tint = TvPalette.Accent,
+                                    modifier = Modifier.size(18.dp)
                                 )
-                                TvPillButton(
-                                    label = "Up",
-                                    icon = Icons.Default.ArrowUpward,
-                                    compact = true,
-                                    enabled = index > 0,
-                                    onClick = {
-                                        if (index > 0) {
-                                            val copy = selectedIds.toMutableList()
-                                            val item = copy.removeAt(index)
-                                            copy.add(index - 1, item)
-                                            selectedIds = copy
-                                        }
-                                    }
-                                )
-                                TvPillButton(
-                                    label = "Down",
-                                    icon = Icons.Default.ArrowDownward,
-                                    compact = true,
-                                    enabled = index < selectedChannels.lastIndex,
-                                    onClick = {
-                                        if (index < selectedChannels.lastIndex) {
-                                            val copy = selectedIds.toMutableList()
-                                            val item = copy.removeAt(index)
-                                            copy.add(index + 1, item)
-                                            selectedIds = copy
-                                        }
-                                    }
+                                Text(
+                                    text = "Show each page for ${formatAutoCycleSeconds(intervalSeconds)}",
+                                    color = TvPalette.TextPrimary,
+                                    fontSize = 14.sp,
+                                    fontWeight = FontWeight.SemiBold
                                 )
                             }
                         }
                     }
 
-                    if (hiddenChannels.isNotEmpty()) {
-                        item(key = "hidden_header") {
-                            Text(
-                                text = "Hidden from Grid (click to add back)",
-                                color = TvPalette.TextSecondary,
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                modifier = Modifier.padding(top = 6.dp, start = 4.dp)
-                            )
+                    // Fine-tune steppers
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text(
+                            text = "Adjust time (${formatAutoCycleSeconds(MIN_AUTO_CYCLE_SECONDS)} – ${formatAutoCycleSeconds(MAX_AUTO_CYCLE_SECONDS)})",
+                            color = TvPalette.TextSecondary,
+                            fontSize = 12.5.sp,
+                            fontWeight = FontWeight.Medium
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            listOf(-10, -5, -1, 1, 5, 10).forEach { delta ->
+                                val label = if (delta > 0) "+${delta}s" else "${delta}s"
+                                val atEdge = (delta < 0 && intervalSeconds <= MIN_AUTO_CYCLE_SECONDS) ||
+                                    (delta > 0 && intervalSeconds >= MAX_AUTO_CYCLE_SECONDS)
+                                TvPillButton(
+                                    label = label,
+                                    compact = true,
+                                    dimmed = atEdge,
+                                    modifier = Modifier.weight(1f),
+                                    onClick = { onSetInterval(intervalSeconds + delta) }
+                                )
+                            }
                         }
-                        itemsIndexed(
-                            items = hiddenChannels,
-                            key = { _, ch -> "hid_${ch.id}" }
-                        ) { _, ch ->
+                    }
+
+                    // Quick presets in two clean rows of 5
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text(
+                            text = "Quick presets",
+                            color = TvPalette.TextSecondary,
+                            fontSize = 12.5.sp,
+                            fontWeight = FontWeight.Medium
+                        )
+                        AUTO_CYCLE_PRESETS_SECONDS.chunked(5).forEach { rowPresets ->
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.CenterVertically
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
-                                TvPillButton(
-                                    label = "Add  ${ch.displayNumber} ${ch.name}",
-                                    icon = Icons.Default.Add,
-                                    compact = true,
-                                    modifier = Modifier.fillMaxWidth(),
-                                    onClick = {
-                                        selectedIds = selectedIds + ch.id
-                                    }
-                                )
+                                rowPresets.forEach { seconds ->
+                                    TvPillButton(
+                                        label = formatAutoCycleSeconds(seconds),
+                                        selected = intervalSeconds == seconds,
+                                        compact = true,
+                                        modifier = Modifier.weight(1f),
+                                        onClick = { onSetInterval(seconds) }
+                                    )
+                                }
                             }
                         }
                     }
-                }
 
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    TvPillButton(
-                        label = "Save Grid",
-                        icon = Icons.Default.Check,
-                        primary = true,
-                        modifier = Modifier.focusRequester(saveFocus),
-                        onClick = { onSave(selectedIds) }
-                    )
-                    TvPillButton(
-                        label = "Show All (Reset)",
-                        onClick = { selectedIds = allChannels.map { it.id } }
-                    )
-                    Spacer(Modifier.weight(1f))
-                    TvPillButton(
-                        label = "Cancel",
-                        onClick = onDismiss
-                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.End
+                    ) {
+                        TvPillButton(
+                            label = "Done",
+                            icon = Icons.Default.Check,
+                            primary = true,
+                            onClick = onDismiss
+                        )
+                    }
                 }
             }
         }

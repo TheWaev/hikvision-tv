@@ -1,7 +1,13 @@
 package app.hikviewtv
 
 import app.hikviewtv.nvr.CameraChannel
+import app.hikviewtv.nvr.GridLayout
+import app.hikviewtv.nvr.MAX_AUTO_CYCLE_SECONDS
+import app.hikviewtv.nvr.MIN_AUTO_CYCLE_SECONDS
 import app.hikviewtv.nvr.NvrProfile
+import app.hikviewtv.nvr.clampAutoCycleSeconds
+import app.hikviewtv.nvr.formatAutoCycleSeconds
+import app.hikviewtv.nvr.nextAutoCyclePreset
 import app.hikviewtv.ui.HikViewUiState
 import org.junit.Assert.assertEquals
 import org.junit.Test
@@ -47,5 +53,39 @@ class GridChannelSelectionTest {
             channels = sampleChannels
         )
         assertEquals(listOf(1, 2, 3, 7), noneMatch.gridChannels.map { it.id })
+    }
+
+    @Test
+    fun totalGridPagesCalculatesCorrectlyForSevenCameras() {
+        val sevenCams = (1..7).map { CameraChannel(id = it, name = "Cam $it") }
+        val twoByTwo = HikViewUiState(
+            activeProfile = NvrProfile(gridLayout = GridLayout.GRID_2X2),
+            channels = sevenCams
+        )
+        assertEquals(2, twoByTwo.totalGridPages)
+
+        val threeByThree = HikViewUiState(
+            activeProfile = NvrProfile(gridLayout = GridLayout.GRID_3X3),
+            channels = sevenCams
+        )
+        assertEquals(1, threeByThree.totalGridPages)
+
+        val single = HikViewUiState(
+            activeProfile = NvrProfile(gridLayout = GridLayout.SINGLE),
+            channels = sevenCams
+        )
+        assertEquals(7, single.totalGridPages)
+    }
+
+    @Test
+    fun autoCycleDurationFormattingAndClamping() {
+        assertEquals(MIN_AUTO_CYCLE_SECONDS, clampAutoCycleSeconds(1))
+        assertEquals(MAX_AUTO_CYCLE_SECONDS, clampAutoCycleSeconds(999))
+        assertEquals("15s", formatAutoCycleSeconds(15))
+        assertEquals("1m", formatAutoCycleSeconds(60))
+        assertEquals("1m 30s", formatAutoCycleSeconds(90))
+        assertEquals("5m", formatAutoCycleSeconds(300))
+        assertEquals(20, nextAutoCyclePreset(15))
+        assertEquals(5, nextAutoCyclePreset(300))
     }
 }

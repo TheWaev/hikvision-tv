@@ -56,10 +56,13 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.core.content.ContextCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import app.hikviewtv.nvr.formatAutoCycleSeconds
 import app.hikviewtv.player.FloatingPipService
 import app.hikviewtv.ui.AppScreen
 import app.hikviewtv.ui.FullScreenCameraScreen
@@ -173,85 +176,95 @@ class MainActivity : ComponentActivity() {
                     }
 
                     if (showOverlayPermissionDialog) {
-                        val openBtnFocus = remember { FocusRequester() }
-                        LaunchedEffect(Unit) {
-                            runCatching { openBtnFocus.requestFocus() }
-                        }
-                        Box(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .background(Color.Black.copy(alpha = 0.78f)),
-                            contentAlignment = Alignment.Center
+                        Dialog(
+                            onDismissRequest = { showOverlayPermissionDialog = false },
+                            properties = DialogProperties(
+                                usePlatformDefaultWidth = false,
+                                dismissOnBackPress = true,
+                                dismissOnClickOutside = false
+                            )
                         ) {
-                            Surface(
-                                color = TvPalette.Surface,
-                                shape = RoundedCornerShape(16.dp),
-                                border = BorderStroke(1.5.dp, TvPalette.Accent.copy(alpha = 0.6f)),
+                            val openBtnFocus = remember { FocusRequester() }
+                            LaunchedEffect(Unit) {
+                                kotlinx.coroutines.delay(60L)
+                                runCatching { openBtnFocus.requestFocus() }
+                            }
+                            Box(
                                 modifier = Modifier
-                                    .widthIn(max = 640.dp)
-                                    .padding(32.dp)
+                                    .fillMaxSize()
+                                    .background(Color.Black.copy(alpha = 0.78f)),
+                                contentAlignment = Alignment.Center
                             ) {
-                                Column(
-                                    modifier = Modifier.padding(28.dp),
-                                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                                Surface(
+                                    color = TvPalette.Surface,
+                                    shape = RoundedCornerShape(16.dp),
+                                    border = BorderStroke(1.5.dp, TvPalette.Accent.copy(alpha = 0.6f)),
+                                    modifier = Modifier
+                                        .widthIn(max = 640.dp)
+                                        .padding(32.dp)
                                 ) {
-                                    Text(
-                                        text = "Enable Floating Camera (PiP)",
-                                        color = TvPalette.TextPrimary,
-                                        fontSize = 22.sp,
-                                        fontWeight = FontWeight.Bold
-                                    )
-                                    Text(
-                                        text = "Chromecast with Google TV 4K does not include built-in PiP, so HikView TV floats a corner camera window using the Display over other apps permission.",
-                                        color = TvPalette.TextSecondary,
-                                        fontSize = 15.sp,
-                                        lineHeight = 21.sp
-                                    )
-                                    Surface(
-                                        color = TvPalette.SurfaceHigh,
-                                        shape = RoundedCornerShape(10.dp),
-                                        modifier = Modifier.fillMaxWidth()
+                                    Column(
+                                        modifier = Modifier.padding(28.dp),
+                                        verticalArrangement = Arrangement.spacedBy(12.dp)
                                     ) {
                                         Text(
-                                            text = "One-time setup:\nSettings → Apps → Special app access → Display over other apps → HikView TV → Allow",
+                                            text = "Enable Floating Camera (PiP)",
                                             color = TvPalette.TextPrimary,
-                                            fontSize = 14.sp,
-                                            lineHeight = 20.sp,
-                                            modifier = Modifier.padding(14.dp)
+                                            fontSize = 22.sp,
+                                            fontWeight = FontWeight.Bold
                                         )
-                                    }
-                                    Spacer(Modifier.height(4.dp))
-                                    Row(
-                                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        TvPillButton(
-                                            label = "Open Overlay Settings",
-                                            icon = Icons.Default.Settings,
-                                            primary = true,
-                                            modifier = Modifier.focusRequester(openBtnFocus),
-                                            onClick = { openOverlayPermissionSettings() }
+                                        Text(
+                                            text = "Chromecast with Google TV 4K does not include built-in PiP, so HikView TV floats a corner camera window using the Display over other apps permission.",
+                                            color = TvPalette.TextSecondary,
+                                            fontSize = 15.sp,
+                                            lineHeight = 21.sp
                                         )
-                                        TvPillButton(
-                                            label = "I Enabled It — Start PiP",
-                                            icon = Icons.Default.PictureInPictureAlt,
-                                            onClick = {
-                                                if (Settings.canDrawOverlays(this@MainActivity)) {
-                                                    showOverlayPermissionDialog = false
-                                                    startFloatingOverlayPip(pendingOverlayChannelIndex)
-                                                } else {
-                                                    Toast.makeText(
-                                                        this@MainActivity,
-                                                        "Display over other apps is still off for HikView TV.",
-                                                        Toast.LENGTH_SHORT
-                                                    ).show()
+                                        Surface(
+                                            color = TvPalette.SurfaceHigh,
+                                            shape = RoundedCornerShape(10.dp),
+                                            modifier = Modifier.fillMaxWidth()
+                                        ) {
+                                            Text(
+                                                text = "One-time setup:\nSettings → Apps → Special app access → Display over other apps → HikView TV → Allow",
+                                                color = TvPalette.TextPrimary,
+                                                fontSize = 14.sp,
+                                                lineHeight = 20.sp,
+                                                modifier = Modifier.padding(14.dp)
+                                            )
+                                        }
+                                        Spacer(Modifier.height(4.dp))
+                                        Row(
+                                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            TvPillButton(
+                                                label = "Open Overlay Settings",
+                                                icon = Icons.Default.Settings,
+                                                primary = true,
+                                                modifier = Modifier.focusRequester(openBtnFocus),
+                                                onClick = { openOverlayPermissionSettings() }
+                                            )
+                                            TvPillButton(
+                                                label = "I Enabled It — Start PiP",
+                                                icon = Icons.Default.PictureInPictureAlt,
+                                                onClick = {
+                                                    if (Settings.canDrawOverlays(this@MainActivity)) {
+                                                        showOverlayPermissionDialog = false
+                                                        startFloatingOverlayPip(pendingOverlayChannelIndex)
+                                                    } else {
+                                                        Toast.makeText(
+                                                            this@MainActivity,
+                                                            "Display over other apps is still off for HikView TV.",
+                                                            Toast.LENGTH_SHORT
+                                                        ).show()
+                                                    }
                                                 }
-                                            }
-                                        )
-                                        TvPillButton(
-                                            label = "Cancel",
-                                            onClick = { showOverlayPermissionDialog = false }
-                                        )
+                                            )
+                                            TvPillButton(
+                                                label = "Cancel",
+                                                onClick = { showOverlayPermissionDialog = false }
+                                            )
+                                        }
                                     }
                                 }
                             }
@@ -466,12 +479,35 @@ class MainActivity : ComponentActivity() {
         if (screen is AppScreen.LiveGrid) {
             when (keyCode) {
                 KeyEvent.KEYCODE_CHANNEL_UP, KeyEvent.KEYCODE_PAGE_UP -> {
-                    viewModel.stepGridPage(1)
+                    viewModel.stepGridPage(1, manual = true)
                     return true
                 }
                 KeyEvent.KEYCODE_CHANNEL_DOWN, KeyEvent.KEYCODE_PAGE_DOWN -> {
-                    viewModel.stepGridPage(-1)
+                    viewModel.stepGridPage(-1, manual = true)
                     return true
+                }
+                KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE, KeyEvent.KEYCODE_MEDIA_PAUSE, KeyEvent.KEYCODE_MEDIA_PLAY -> {
+                    val ui = viewModel.uiState.value
+                    if (ui.totalGridPages > 1) {
+                        val enabled = when (keyCode) {
+                            KeyEvent.KEYCODE_MEDIA_PAUSE -> {
+                                viewModel.setAutoCycleEnabled(false)
+                                false
+                            }
+                            KeyEvent.KEYCODE_MEDIA_PLAY -> {
+                                viewModel.setAutoCycleEnabled(true)
+                                true
+                            }
+                            else -> viewModel.toggleAutoCycle()
+                        }
+                        val secs = ui.activeProfile?.autoCycleIntervalSeconds ?: 15
+                        Toast.makeText(
+                            this,
+                            if (enabled) "Auto-cycle on (every ${formatAutoCycleSeconds(secs)})" else "Auto-cycle paused",
+                            Toast.LENGTH_SHORT
+                        ).show()
+                        return true
+                    }
                 }
                 KeyEvent.KEYCODE_MENU, KeyEvent.KEYCODE_INFO -> {
                     showGridControls = !showGridControls
