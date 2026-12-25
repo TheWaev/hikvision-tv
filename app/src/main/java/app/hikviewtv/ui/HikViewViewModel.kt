@@ -60,7 +60,20 @@ data class HikViewUiState(
     val recordings: List<RecordingClip> = emptyList(),
     val playbackError: String? = null,
     val selectedClip: RecordingClip? = null
-)
+) {
+    /**
+     * Cameras to display in the Live Grid, Full Screen cycling, and PiP.
+     * Respects the user's custom selection & order saved on the active NVR profile.
+     */
+    val gridChannels: List<CameraChannel>
+        get() {
+            val selectedIds = activeProfile?.gridChannelIds.orEmpty()
+            if (selectedIds.isEmpty()) return channels
+            val byId = channels.associateBy { it.id }
+            val ordered = selectedIds.mapNotNull { byId[it] }
+            return ordered.ifEmpty { channels }
+        }
+}
 
 class HikViewViewModel(application: Application) : AndroidViewModel(application) {
 
@@ -148,7 +161,7 @@ class HikViewViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun openFullScreen(channelIndex: Int) {
-        val channels = _uiState.value.channels
+        val channels = _uiState.value.gridChannels
         if (channels.isEmpty()) return
         val safeIdx = channelIndex.coerceIn(0, channels.lastIndex)
         stopPhoneSetupServer()
@@ -161,16 +174,15 @@ class HikViewViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun openChannelByNumber(channelNumber: Int) {
-        val channels = _uiState.value.channels
-        val idx = channels.indexOfFirst { it.id == channelNumber }
-            .takeIf { it >= 0 }
-            ?: (channelNumber - 1).takeIf { it in channels.indices }
+        val channels = _uiState.value.gridChannels
+        val idx = (channelNumber - 1).takeIf { it in channels.indices }
+            ?: channels.indexOfFirst { it.id == channelNumber }.takeIf { it >= 0 }
             ?: return
         openFullScreen(idx)
     }
 
     fun stepFullScreenChannel(delta: Int) {
-        val channels = _uiState.value.channels
+        val channels = _uiState.value.gridChannels
         if (channels.isEmpty()) return
         val currentIdx = when (val s = _uiState.value.screen) {
             is AppScreen.FullScreen -> s.channelIndex
@@ -191,7 +203,7 @@ class HikViewViewModel(application: Application) : AndroidViewModel(application)
 
     fun currentSingleCameraIndex(): Int {
         val state = _uiState.value
-        val maxIdx = (state.channels.size - 1).coerceAtLeast(0)
+        val maxIdx = (state.gridChannels.size - 1).coerceAtLeast(0)
         return when (val s = state.screen) {
             is AppScreen.FullScreen -> s.channelIndex.coerceIn(0, maxIdx)
             else -> state.focusedGridChannelIndex.coerceIn(0, maxIdx)
@@ -201,7 +213,7 @@ class HikViewViewModel(application: Application) : AndroidViewModel(application)
     fun openPlayback(channelId: Int? = null) {
         stopPhoneSetupServer()
         val chosenChannelId = channelId
-            ?: _uiState.value.channels.getOrNull(_uiState.value.focusedGridChannelIndex)?.id
+            ?: _uiState.value.gridChannels.getOrNull(_uiState.value.focusedGridChannelIndex)?.id
             ?: _uiState.value.channels.firstOrNull()?.id
             ?: 1
         _uiState.update {
@@ -430,10 +442,29 @@ class HikViewViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
+    fun updateGridChannels(selectedOrderedIds: List<Int>) {
+        val allIds = _uiState.value.channels.map { it.id }
+        val normalized = if (selectedOrderedIds.isEmpty() || selectedOrderedIds == allIds) {
+            emptyList()
+        } else {
+            selectedOrderedIds.distinct().filter { it in allIds }
+        }
+        viewModelScope.launch {
+            store.updateActiveGridChannels(normalized)
+            _uiState.update { state ->
+                state.copy(
+                    activeProfile = state.activeProfile?.copy(gridChannelIds = normalized),
+                    gridPage = 0,
+                    focusedGridChannelIndex = 0
+                )
+            }
+        }
+    }
+
     fun stepGridPage(delta: Int) {
         val state = _uiState.value
         val pageSize = state.activeProfile?.gridLayout?.pageSize ?: 4
-        val totalPages = ((state.channels.size + pageSize - 1) / pageSize).coerceAtLeast(1)
+        val totalPages = ((state.gridChannels.size + pageSize - 1) / pageSize).coerceAtLeast(1)
         val next = (state.gridPage + delta + totalPages) % totalPages
         _uiState.update { it.copy(gridPage = next) }
     }

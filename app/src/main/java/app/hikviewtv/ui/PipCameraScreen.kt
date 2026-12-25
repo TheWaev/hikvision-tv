@@ -40,7 +40,7 @@ fun PipCameraScreen(
     viewModel: HikViewViewModel
 ) {
     val profile = state.activeProfile ?: return
-    val channel = state.channels.getOrNull(channelIndex) ?: state.channels.firstOrNull() ?: return
+    val channel = state.gridChannels.getOrNull(channelIndex) ?: state.gridChannels.firstOrNull() ?: return
     var status by remember(channel.id, state.streamRefreshNonce) { mutableStateOf(StreamStatus.CONNECTING) }
 
     val rtspUrl = remember(profile, channel) {

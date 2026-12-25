@@ -46,6 +46,7 @@ data class NvrProfile(
     val useTcpTransport: Boolean = true,
     val preferSubStreamInFullScreen: Boolean = false,
     val gridLayout: GridLayout = GridLayout.GRID_2X2,
+    val gridChannelIds: List<Int> = emptyList(),
     val pipCorner: PipCorner = PipCorner.BOTTOM_RIGHT,
     val pipSize: PipSize = PipSize.MEDIUM
 ) {

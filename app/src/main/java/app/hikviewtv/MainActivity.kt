@@ -330,8 +330,9 @@ class MainActivity : ComponentActivity() {
     private fun startFloatingOverlayPip(channelIndex: Int) {
         val state = viewModel.uiState.value
         val profile = state.activeProfile ?: return
-        val safeIdx = channelIndex.coerceIn(0, (state.channels.size - 1).coerceAtLeast(0))
-        val channel = state.channels.getOrNull(safeIdx) ?: return
+        val visible = state.gridChannels
+        val safeIdx = channelIndex.coerceIn(0, (visible.size - 1).coerceAtLeast(0))
+        val channel = visible.getOrNull(safeIdx) ?: return
         val rtspUrl = viewModel.buildLiveRtspUrl(channel, subStream = true)
         if (rtspUrl.isBlank()) return
 
@@ -381,7 +382,7 @@ class MainActivity : ComponentActivity() {
 
     private fun buildPipParams(autoEnter: Boolean): PictureInPictureParams {
         val state = viewModel.uiState.value
-        val channel = state.channels.getOrNull(viewModel.currentSingleCameraIndex())
+        val channel = state.gridChannels.getOrNull(viewModel.currentSingleCameraIndex())
         val title = channel?.let { "${it.displayNumber} ${it.name}" } ?: "HikView TV"
 
         val actions = listOf(

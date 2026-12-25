@@ -70,7 +70,8 @@ fun FullScreenCameraScreen(
     onEnterPip: (Int) -> Unit
 ) {
     val profile = state.activeProfile ?: return
-    val channel = state.channels.getOrNull(channelIndex) ?: return
+    val visibleChannels = state.gridChannels
+    val channel = visibleChannels.getOrNull(channelIndex) ?: return
 
     var useSubStream by remember(channel.id) { mutableStateOf(profile.preferSubStreamInFullScreen) }
     var showHud by remember { mutableStateOf(true) }
@@ -418,7 +419,7 @@ fun FullScreenCameraScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            text = "Camera ${channelIndex + 1} of ${state.channels.size}  •  Press Home or PiP to float this camera over other apps",
+                            text = "Camera ${channelIndex + 1} of ${visibleChannels.size}  •  Press Home or PiP to float this camera over other apps",
                             color = TvPalette.TextSecondary,
                             fontSize = 13.sp
                         )

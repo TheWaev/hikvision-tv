@@ -3,6 +3,7 @@ package app.hikviewtv.ui
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -12,13 +13,22 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.ArrowDownward
+import androidx.compose.material.icons.filled.ArrowUpward
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.PictureInPictureAlt
 import androidx.compose.material.icons.filled.Refresh
@@ -40,6 +50,11 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -60,7 +75,8 @@ fun LiveGridScreen(
 ) {
     val profile = state.activeProfile
     val layout = profile?.gridLayout ?: GridLayout.GRID_2X2
-    val channels = state.channels
+    val allChannels = state.channels
+    val channels = state.gridChannels
     val pageSize = layout.pageSize
     val totalPages = ((channels.size + pageSize - 1) / pageSize).coerceAtLeast(1)
     val safePage = state.gridPage.coerceIn(0, totalPages - 1)
@@ -69,14 +85,15 @@ fun LiveGridScreen(
 
     val firstTileFocus = remember { FocusRequester() }
     var showHintBar by remember { mutableStateOf(true) }
+    var showCameraPicker by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
         delay(6_000L)
         showHintBar = false
     }
 
-    LaunchedEffect(visibleChannels.size, safePage, showControlsOverlay) {
-        if (!showControlsOverlay && visibleChannels.isNotEmpty()) {
+    LaunchedEffect(visibleChannels.size, safePage, showControlsOverlay, showCameraPicker) {
+        if (!showControlsOverlay && !showCameraPicker && visibleChannels.isNotEmpty()) {
             runCatching { firstTileFocus.requestFocus() }
         }
     }
@@ -117,9 +134,14 @@ fun LiveGridScreen(
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f, fill = false)
                         )
-                        if (channels.isNotEmpty()) {
+                        if (allChannels.isNotEmpty()) {
+                            val countText = if (channels.size != allChannels.size) {
+                                "${channels.size}/${allChannels.size}"
+                            } else {
+                                "${channels.size} cams"
+                            }
                             Text(
-                                text = "${channels.size} cams",
+                                text = countText,
                                 color = TvPalette.TextSecondary,
                                 fontSize = 13.sp,
                                 maxLines = 1
@@ -129,7 +151,7 @@ fun LiveGridScreen(
 
                     // Grid & action controls
                     Row(
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        horizontalArrangement = Arrangement.spacedBy(5.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         GridLayout.entries.forEach { gridOption ->
@@ -162,6 +184,15 @@ fun LiveGridScreen(
 
                         Spacer(Modifier.width(2.dp))
 
+                        if (allChannels.size > 1) {
+                            TvPillButton(
+                                label = "Cams",
+                                icon = Icons.Default.GridView,
+                                selected = !profile?.gridChannelIds.isNullOrEmpty(),
+                                compact = true,
+                                onClick = { showCameraPicker = true }
+                            )
+                        }
                         if (channels.isNotEmpty()) {
                             TvPillButton(
                                 label = "PiP",
@@ -171,7 +202,7 @@ fun LiveGridScreen(
                             )
                         }
                         TvPillButton(
-                            label = "Recordings",
+                            label = "Clips",
                             icon = Icons.Default.History,
                             compact = true,
                             onClick = { viewModel.openPlayback() }
@@ -303,7 +334,7 @@ fun LiveGridScreen(
 
         // Brief auto-hiding remote hint at the bottom
         AnimatedVisibility(
-            visible = showHintBar && channels.isNotEmpty(),
+            visible = showHintBar && channels.isNotEmpty() && !showCameraPicker,
             enter = fadeIn(),
             exit = fadeOut(),
             modifier = Modifier
@@ -315,11 +346,220 @@ fun LiveGridScreen(
                 shape = RoundedCornerShape(20.dp)
             ) {
                 Text(
-                    text = "OK: Full Screen   •   1–9: Jump to Camera   •   CH+/−: Next Page   •   Up: PiP & Controls",
+                    text = "OK: Full Screen   •   1–9: Jump to Camera   •   CH+/−: Next Page   •   Up: Cams, PiP & Controls",
                     color = TvPalette.TextSecondary,
                     fontSize = 13.sp,
                     modifier = Modifier.padding(horizontal = 18.dp, vertical = 7.dp)
                 )
+            }
+        }
+
+        if (showCameraPicker && allChannels.isNotEmpty()) {
+            GridCamerasPickerOverlay(
+                allChannels = allChannels,
+                initialSelectedIds = channels.map { it.id },
+                onSave = { orderedIds ->
+                    viewModel.updateGridChannels(orderedIds)
+                    showCameraPicker = false
+                },
+                onDismiss = { showCameraPicker = false }
+            )
+        }
+    }
+}
+
+@Composable
+private fun GridCamerasPickerOverlay(
+    allChannels: List<CameraChannel>,
+    initialSelectedIds: List<Int>,
+    onSave: (List<Int>) -> Unit,
+    onDismiss: () -> Unit
+) {
+    val byId = remember(allChannels) { allChannels.associateBy { it.id } }
+    var selectedIds by remember(allChannels, initialSelectedIds) {
+        mutableStateOf(
+            initialSelectedIds.filter { it in byId }.ifEmpty { allChannels.map { it.id } }
+        )
+    }
+    val saveFocus = remember { FocusRequester() }
+
+    LaunchedEffect(Unit) {
+        runCatching { saveFocus.requestFocus() }
+    }
+
+    val selectedChannels = selectedIds.mapNotNull { byId[it] }
+    val hiddenChannels = allChannels.filter { it.id !in selectedIds }
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color.Black.copy(alpha = 0.82f))
+            .onPreviewKeyEvent { event ->
+                if (event.type == KeyEventType.KeyDown &&
+                    (event.key == Key.Back || event.key == Key.Escape)
+                ) {
+                    onDismiss()
+                    true
+                } else {
+                    false
+                }
+            },
+        contentAlignment = Alignment.Center
+    ) {
+        Surface(
+            color = TvPalette.Surface,
+            shape = RoundedCornerShape(16.dp),
+            border = BorderStroke(1.5.dp, TvPalette.Accent.copy(alpha = 0.6f)),
+            modifier = Modifier
+                .widthIn(min = 560.dp, max = 720.dp)
+                .heightIn(max = 560.dp)
+                .padding(24.dp)
+        ) {
+            Column(
+                modifier = Modifier.padding(22.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column {
+                        Text(
+                            text = "Grid Cameras & Order",
+                            color = TvPalette.TextPrimary,
+                            fontSize = 21.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            text = "Pick which cameras appear in the grid and use ↑ / ↓ to reorder slots (${selectedChannels.size} of ${allChannels.size} shown)",
+                            color = TvPalette.TextSecondary,
+                            fontSize = 13.sp
+                        )
+                    }
+                }
+
+                LazyColumn(
+                    modifier = Modifier
+                        .weight(1f, fill = false)
+                        .fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    itemsIndexed(
+                        items = selectedChannels,
+                        key = { _, ch -> "sel_${ch.id}" }
+                    ) { index, ch ->
+                        Surface(
+                            color = TvPalette.SurfaceHigh,
+                            shape = RoundedCornerShape(10.dp),
+                            border = BorderStroke(1.dp, TvPalette.Accent.copy(alpha = 0.45f)),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 10.dp, vertical = 7.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                TvPillButton(
+                                    label = "#${index + 1}  ${ch.displayNumber} ${ch.name}",
+                                    icon = Icons.Default.Check,
+                                    selected = true,
+                                    compact = true,
+                                    modifier = Modifier.weight(1f),
+                                    onClick = {
+                                        if (selectedIds.size > 1) {
+                                            selectedIds = selectedIds.filterNot { it == ch.id }
+                                        }
+                                    }
+                                )
+                                TvPillButton(
+                                    label = "Up",
+                                    icon = Icons.Default.ArrowUpward,
+                                    compact = true,
+                                    enabled = index > 0,
+                                    onClick = {
+                                        if (index > 0) {
+                                            val copy = selectedIds.toMutableList()
+                                            val item = copy.removeAt(index)
+                                            copy.add(index - 1, item)
+                                            selectedIds = copy
+                                        }
+                                    }
+                                )
+                                TvPillButton(
+                                    label = "Down",
+                                    icon = Icons.Default.ArrowDownward,
+                                    compact = true,
+                                    enabled = index < selectedChannels.lastIndex,
+                                    onClick = {
+                                        if (index < selectedChannels.lastIndex) {
+                                            val copy = selectedIds.toMutableList()
+                                            val item = copy.removeAt(index)
+                                            copy.add(index + 1, item)
+                                            selectedIds = copy
+                                        }
+                                    }
+                                )
+                            }
+                        }
+                    }
+
+                    if (hiddenChannels.isNotEmpty()) {
+                        item(key = "hidden_header") {
+                            Text(
+                                text = "Hidden from Grid (click to add back)",
+                                color = TvPalette.TextSecondary,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier.padding(top = 6.dp, start = 4.dp)
+                            )
+                        }
+                        itemsIndexed(
+                            items = hiddenChannels,
+                            key = { _, ch -> "hid_${ch.id}" }
+                        ) { _, ch ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                TvPillButton(
+                                    label = "Add  ${ch.displayNumber} ${ch.name}",
+                                    icon = Icons.Default.Add,
+                                    compact = true,
+                                    modifier = Modifier.fillMaxWidth(),
+                                    onClick = {
+                                        selectedIds = selectedIds + ch.id
+                                    }
+                                )
+                            }
+                        }
+                    }
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    TvPillButton(
+                        label = "Save Grid",
+                        icon = Icons.Default.Check,
+                        primary = true,
+                        modifier = Modifier.focusRequester(saveFocus),
+                        onClick = { onSave(selectedIds) }
+                    )
+                    TvPillButton(
+                        label = "Show All (Reset)",
+                        onClick = { selectedIds = allChannels.map { it.id } }
+                    )
+                    Spacer(Modifier.weight(1f))
+                    TvPillButton(
+                        label = "Cancel",
+                        onClick = onDismiss
+                    )
+                }
             }
         }
     }
