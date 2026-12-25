@@ -68,7 +68,7 @@ class HikvisionIsapiClient {
             client.newCall(request).execute().use { response ->
                 when (response.code) {
                     in 200..299 -> {
-                        val xml = response.body?.string().orEmpty()
+                        val xml = response.body.string()
                         val info = parseDeviceInfo(xml)
                         val channels = discoverChannelsInternal(client, profile)
                         ConnectionTestResult.Success(info, channels.size)
@@ -81,6 +81,22 @@ class HikvisionIsapiClient {
             }
         } catch (e: Exception) {
             ConnectionTestResult.Failure(friendlyNetworkError(e, profile))
+        }
+    }
+
+    suspend fun fetchDeviceInfo(profile: NvrProfile): DeviceInfo? = withContext(Dispatchers.IO) {
+        if (profile.host.isBlank()) return@withContext null
+        try {
+            val client = buildClient(profile)
+            val request = Request.Builder()
+                .url("${profile.baseHttpUrl}/ISAPI/System/deviceInfo")
+                .get()
+                .build()
+            client.newCall(request).execute().use { response ->
+                if (response.isSuccessful) parseDeviceInfo(response.body.string()) else null
+            }
+        } catch (_: Exception) {
+            null
         }
     }
 
@@ -205,7 +221,7 @@ class HikvisionIsapiClient {
                     }
                     return@withContext Result.failure(IllegalStateException(msg))
                 }
-                val xml = response.body?.string().orEmpty()
+                val xml = response.body.string()
                 val clips = parseRecordingSearchResult(xml, channel.id, trackId)
                     .map { clip ->
                         clip.copy(playbackUri = rewritePlaybackUri(clip.playbackUri, profile))
@@ -251,7 +267,7 @@ class HikvisionIsapiClient {
         return try {
             val request = Request.Builder().url(url).get().build()
             client.newCall(request).execute().use { response ->
-                if (response.isSuccessful) response.body?.string() else null
+                if (response.isSuccessful) response.body.string() else null
             }
         } catch (_: Exception) {
             null
@@ -407,7 +423,9 @@ class HikvisionIsapiClient {
             val allChannels = (mainByCh.keys + subByCh.keys).sorted()
             for (ch in allChannels) {
                 val mainId = mainByCh[ch] ?: (ch * 100 + 1)
-                val subId = subByCh[ch] ?: mainId
+                // Always keep the standard Hikvision LQ sub-stream (ch*100 + 2) for grid/PiP
+                // even when /ISAPI/Streaming/channels omits sub-stream entries.
+                val subId = subByCh[ch] ?: (ch * 100 + 2)
                 result[ch] = mainId to subId
             }
             return result

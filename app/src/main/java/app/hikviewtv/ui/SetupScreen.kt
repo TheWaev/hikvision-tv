@@ -400,13 +400,13 @@ fun SetupScreen(
                         )
                     }
 
-                    // Toggle pills (TCP / HTTPS / Stream quality)
+                    // Toggle pills (TCP / HTTPS / Full-screen stream quality)
                     Row(
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         TvPillButton(
-                            label = if (draft.useTcpTransport) "RTSP: TCP (Recommended)" else "RTSP: UDP",
+                            label = if (draft.useTcpTransport) "RTSP: TCP" else "RTSP: UDP",
                             selected = draft.useTcpTransport,
                             onClick = { viewModel.updateDraft { it.copy(useTcpTransport = !it.useTcpTransport) } }
                         )
@@ -422,6 +422,15 @@ fun SetupScreen(
                                         else -> it.httpPort
                                     }
                                     it.copy(useHttps = nextHttps, httpPort = nextPort)
+                                }
+                            }
+                        )
+                        TvPillButton(
+                            label = if (draft.preferSubStreamInFullScreen) "Full Screen: SD (Fast)" else "Full Screen: HD",
+                            selected = draft.preferSubStreamInFullScreen,
+                            onClick = {
+                                viewModel.updateDraft {
+                                    it.copy(preferSubStreamInFullScreen = !it.preferSubStreamInFullScreen)
                                 }
                             }
                         )

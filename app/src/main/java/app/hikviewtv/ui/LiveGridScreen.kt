@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -21,6 +20,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.PictureInPictureAlt
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.VideocamOff
@@ -38,6 +38,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -54,7 +55,8 @@ fun LiveGridScreen(
     state: HikViewUiState,
     viewModel: HikViewViewModel,
     showControlsOverlay: Boolean,
-    onDismissControls: () -> Unit
+    onDismissControls: () -> Unit,
+    onEnterPip: (Int) -> Unit
 ) {
     val profile = state.activeProfile
     val layout = profile?.gridLayout ?: GridLayout.GRID_2X2
@@ -152,10 +154,17 @@ fun LiveGridScreen(
 
                         Spacer(Modifier.width(4.dp))
 
+                        if (channels.isNotEmpty()) {
+                            TvPillButton(
+                                label = "PiP",
+                                icon = Icons.Default.PictureInPictureAlt,
+                                onClick = { onEnterPip(viewModel.currentSingleCameraIndex()) }
+                            )
+                        }
                         TvPillButton(
                             label = "Recordings",
                             icon = Icons.Default.History,
-                            onClick = { viewModel.openPlayback(visibleChannels.firstOrNull()?.id) }
+                            onClick = { viewModel.openPlayback() }
                         )
                         TvPillButton(
                             label = "Refresh",
@@ -226,6 +235,7 @@ fun LiveGridScreen(
                         }
                     }
                     else -> {
+                        val isMultiCamera = layout != GridLayout.SINGLE
                         Column(
                             modifier = Modifier.fillMaxSize(),
                             verticalArrangement = Arrangement.spacedBy(6.dp)
@@ -242,17 +252,23 @@ fun LiveGridScreen(
                                         val channel = visibleChannels.getOrNull(slotIdx)
                                         val globalIndex = pageStart + slotIdx
                                         if (channel != null && profile != null) {
-                                            val useSubStream = layout != GridLayout.SINGLE || profile.preferSubStreamInFullScreen
+                                            val useSubStream = isMultiCamera || profile.preferSubStreamInFullScreen
                                             val rtspUrl = viewModel.buildLiveRtspUrl(channel, subStream = useSubStream)
                                             CameraGridTile(
                                                 channel = channel,
                                                 rtspUrl = rtspUrl,
                                                 useTcp = profile.useTcpTransport,
                                                 reconnectKey = state.streamRefreshNonce,
-                                                isSingleLayout = layout == GridLayout.SINGLE,
+                                                isMultiCamera = isMultiCamera,
+                                                startupDelayMs = if (isMultiCamera) slotIdx * 280L else 0L,
                                                 modifier = Modifier
                                                     .weight(1f)
                                                     .fillMaxHeight()
+                                                    .onFocusChanged { focusState ->
+                                                        if (focusState.isFocused) {
+                                                            viewModel.onGridTileFocused(globalIndex)
+                                                        }
+                                                    }
                                                     .then(if (slotIdx == 0) Modifier.focusRequester(firstTileFocus) else Modifier),
                                                 onClick = { viewModel.openFullScreen(globalIndex) }
                                             )
@@ -287,7 +303,7 @@ fun LiveGridScreen(
                 shape = RoundedCornerShape(20.dp)
             ) {
                 Text(
-                    text = "OK: Full Screen   •   1–9: Jump to Camera   •   CH+/−: Next Page   •   Up: Controls",
+                    text = "OK: Full Screen   •   1–9: Jump to Camera   •   CH+/−: Next Page   •   Up: PiP & Controls",
                     color = TvPalette.TextSecondary,
                     fontSize = 13.sp,
                     modifier = Modifier.padding(horizontal = 18.dp, vertical = 7.dp)
@@ -303,7 +319,8 @@ private fun CameraGridTile(
     rtspUrl: String,
     useTcp: Boolean,
     reconnectKey: Int,
-    isSingleLayout: Boolean,
+    isMultiCamera: Boolean,
+    startupDelayMs: Long,
     modifier: Modifier = Modifier,
     onClick: () -> Unit
 ) {
@@ -313,7 +330,8 @@ private fun CameraGridTile(
         onClick = onClick,
         modifier = modifier,
         cornerRadius = 8.dp,
-        focusScale = 1.012f,
+        // Avoid scale transforms on live video surfaces on Android TV 14
+        focusScale = 1.0f,
         containerColor = Color.Black
     ) { focused ->
         Box(modifier = Modifier.fillMaxSize()) {
@@ -322,8 +340,12 @@ private fun CameraGridTile(
                 modifier = Modifier.fillMaxSize(),
                 useTcp = useTcp,
                 muted = true,
-                dropAudioTrack = !isSingleLayout,
+                dropAudioTrack = isMultiCamera,
                 isLiveStream = true,
+                // TextureView + software decode in multi-cam grid prevents Android TV MediaCodec deadlocks
+                useTextureView = isMultiCamera,
+                enableHardwareDecoding = !isMultiCamera,
+                startupDelayMs = startupDelayMs,
                 reconnectKey = reconnectKey,
                 onStatusChanged = { status = it }
             )
@@ -388,6 +410,14 @@ private fun CameraGridTile(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
+                    if (isMultiCamera) {
+                        Text(
+                            text = "LQ",
+                            color = TvPalette.TextSecondary,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
                 }
             }
 

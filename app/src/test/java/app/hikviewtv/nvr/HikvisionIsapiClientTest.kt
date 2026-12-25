@@ -111,4 +111,18 @@ class HikvisionIsapiClientTest {
             rewritten
         )
     }
+
+    @Test
+    fun keepsSubStreamIdWhenIsapiStreamingChannelsOnlyListsMainStreams() {
+        val xml = """
+            <StreamingChannelList xmlns="http://www.hikvision.com/ver20/XMLSchema">
+                <StreamingChannel><id>101</id></StreamingChannel>
+                <StreamingChannel><id>201</id></StreamingChannel>
+            </StreamingChannelList>
+        """.trimIndent()
+
+        val map = HikvisionIsapiClient.parseStreamingChannels(xml)
+        assertEquals(101 to 102, map[1])
+        assertEquals(201 to 202, map[2])
+    }
 }

@@ -42,7 +42,9 @@ data class HikViewUiState(
     val isLoadingChannels: Boolean = false,
     val channelError: String? = null,
     val gridPage: Int = 0,
+    val focusedGridChannelIndex: Int = 0,
     val streamRefreshNonce: Int = 0,
+    val liveMuted: Boolean = true,
     // Setup state
     val draftProfile: NvrProfile = NvrProfile(),
     val isScanningLan: Boolean = false,
@@ -141,12 +143,21 @@ class HikViewViewModel(application: Application) : AndroidViewModel(application)
         _uiState.update { it.copy(screen = AppScreen.LiveGrid) }
     }
 
+    fun onGridTileFocused(globalIndex: Int) {
+        _uiState.update { it.copy(focusedGridChannelIndex = globalIndex.coerceAtLeast(0)) }
+    }
+
     fun openFullScreen(channelIndex: Int) {
         val channels = _uiState.value.channels
         if (channels.isEmpty()) return
         val safeIdx = channelIndex.coerceIn(0, channels.lastIndex)
         stopPhoneSetupServer()
-        _uiState.update { it.copy(screen = AppScreen.FullScreen(safeIdx)) }
+        _uiState.update {
+            it.copy(
+                focusedGridChannelIndex = safeIdx,
+                screen = AppScreen.FullScreen(safeIdx)
+            )
+        }
     }
 
     fun openChannelByNumber(channelNumber: Int) {
@@ -159,16 +170,38 @@ class HikViewViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun stepFullScreenChannel(delta: Int) {
-        val current = _uiState.value.screen as? AppScreen.FullScreen ?: return
         val channels = _uiState.value.channels
         if (channels.isEmpty()) return
-        val next = (current.channelIndex + delta + channels.size) % channels.size
-        _uiState.update { it.copy(screen = AppScreen.FullScreen(next)) }
+        val currentIdx = when (val s = _uiState.value.screen) {
+            is AppScreen.FullScreen -> s.channelIndex
+            else -> _uiState.value.focusedGridChannelIndex
+        }
+        val next = (currentIdx + delta + channels.size) % channels.size
+        _uiState.update {
+            it.copy(
+                focusedGridChannelIndex = next,
+                screen = AppScreen.FullScreen(next)
+            )
+        }
+    }
+
+    fun toggleLiveMuted() {
+        _uiState.update { it.copy(liveMuted = !it.liveMuted) }
+    }
+
+    fun currentSingleCameraIndex(): Int {
+        val state = _uiState.value
+        val maxIdx = (state.channels.size - 1).coerceAtLeast(0)
+        return when (val s = state.screen) {
+            is AppScreen.FullScreen -> s.channelIndex.coerceIn(0, maxIdx)
+            else -> state.focusedGridChannelIndex.coerceIn(0, maxIdx)
+        }
     }
 
     fun openPlayback(channelId: Int? = null) {
         stopPhoneSetupServer()
         val chosenChannelId = channelId
+            ?: _uiState.value.channels.getOrNull(_uiState.value.focusedGridChannelIndex)?.id
             ?: _uiState.value.channels.firstOrNull()?.id
             ?: 1
         _uiState.update {
@@ -342,6 +375,7 @@ class HikViewViewModel(application: Application) : AndroidViewModel(application)
                     activeProfile = toSave,
                     draftProfile = toSave,
                     gridPage = 0,
+                    focusedGridChannelIndex = 0,
                     screen = AppScreen.LiveGrid
                 )
             }
@@ -358,6 +392,7 @@ class HikViewViewModel(application: Application) : AndroidViewModel(application)
                     activeProfile = profile,
                     draftProfile = profile,
                     gridPage = 0,
+                    focusedGridChannelIndex = 0,
                     screen = AppScreen.LiveGrid
                 )
             }
@@ -428,10 +463,7 @@ class HikViewViewModel(application: Application) : AndroidViewModel(application)
                 )
             }
             val channels = isapi.discoverChannels(profile)
-            val deviceInfo = when (val res = isapi.testConnection(profile)) {
-                is ConnectionTestResult.Success -> res.deviceInfo
-                is ConnectionTestResult.Failure -> null
-            }
+            val deviceInfo = isapi.fetchDeviceInfo(profile)
             _uiState.update {
                 it.copy(
                     isLoadingChannels = false,

@@ -27,6 +27,7 @@ import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.ControlCamera
 import androidx.compose.material.icons.filled.Hd
 import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.PictureInPictureAlt
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Sd
 import androidx.compose.material.icons.filled.ZoomIn
@@ -65,13 +66,13 @@ import java.time.format.DateTimeFormatter
 fun FullScreenCameraScreen(
     state: HikViewUiState,
     channelIndex: Int,
-    viewModel: HikViewViewModel
+    viewModel: HikViewViewModel,
+    onEnterPip: (Int) -> Unit
 ) {
     val profile = state.activeProfile ?: return
     val channel = state.channels.getOrNull(channelIndex) ?: return
 
     var useSubStream by remember(channel.id) { mutableStateOf(profile.preferSubStreamInFullScreen) }
-    var muted by remember(channel.id) { mutableStateOf(true) }
     var showHud by remember { mutableStateOf(true) }
     var ptzMode by remember(channel.id) { mutableStateOf(false) }
     var hudPing by remember { mutableIntStateOf(0) }
@@ -93,7 +94,7 @@ fun FullScreenCameraScreen(
         }
     }
 
-    // Auto-hide HUD after 5 seconds when not in PTZ mode
+    // Auto-hide HUD after 5.5 seconds when not in PTZ mode
     LaunchedEffect(showHud, hudPing, ptzMode) {
         if (showHud && !ptzMode) {
             delay(5_500L)
@@ -197,9 +198,11 @@ fun FullScreenCameraScreen(
                 rtspUrl = rtspUrl,
                 modifier = Modifier.fillMaxSize(),
                 useTcp = profile.useTcpTransport,
-                muted = muted,
+                muted = state.liveMuted,
                 dropAudioTrack = false,
                 isLiveStream = true,
+                useTextureView = false,
+                enableHardwareDecoding = true,
                 reconnectKey = state.streamRefreshNonce + localRefresh,
                 onStatusChanged = { status = it }
             )
@@ -346,6 +349,12 @@ fun FullScreenCameraScreen(
                             onClick = { viewModel.openLiveGrid() }
                         )
                         TvPillButton(
+                            label = "PiP",
+                            icon = Icons.Default.PictureInPictureAlt,
+                            primary = true,
+                            onClick = { onEnterPip(channelIndex) }
+                        )
+                        TvPillButton(
                             label = "Prev",
                             icon = Icons.AutoMirrored.Filled.KeyboardArrowLeft,
                             onClick = { viewModel.stepFullScreenChannel(-1); hudPing++ }
@@ -356,15 +365,15 @@ fun FullScreenCameraScreen(
                             onClick = { viewModel.stepFullScreenChannel(1); hudPing++ }
                         )
                         TvPillButton(
-                            label = if (useSubStream) "Switch to HD" else "Switch to SD",
+                            label = if (useSubStream) "HD" else "SD",
                             icon = if (useSubStream) Icons.Default.Hd else Icons.Default.Sd,
                             onClick = { useSubStream = !useSubStream; hudPing++ }
                         )
                         TvPillButton(
-                            label = if (muted) "Sound Off" else "Sound On",
-                            icon = if (muted) Icons.AutoMirrored.Filled.VolumeOff else Icons.AutoMirrored.Filled.VolumeUp,
-                            selected = !muted,
-                            onClick = { muted = !muted; hudPing++ }
+                            label = if (state.liveMuted) "Sound Off" else "Sound On",
+                            icon = if (state.liveMuted) Icons.AutoMirrored.Filled.VolumeOff else Icons.AutoMirrored.Filled.VolumeUp,
+                            selected = !state.liveMuted,
+                            onClick = { viewModel.toggleLiveMuted(); hudPing++ }
                         )
                         TvPillButton(
                             label = "PTZ",
@@ -388,7 +397,7 @@ fun FullScreenCameraScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            text = "Camera ${channelIndex + 1} of ${state.channels.size}  •  Hide controls to flip cameras with ← / →",
+                            text = "Camera ${channelIndex + 1} of ${state.channels.size}  •  Press Home or PiP to float this camera over other apps",
                             color = TvPalette.TextSecondary,
                             fontSize = 13.sp
                         )
