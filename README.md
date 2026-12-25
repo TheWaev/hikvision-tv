@@ -4,10 +4,10 @@
 
 # HikView TV
 
-**A native Android TV OS & Google TV app for watching Hikvision NVRs from the sofa with your TV remote.**
+**A native Android TV, Google TV & Fire TV app for watching one or more Hikvision NVRs from the sofa with your TV remote.**
 
 [![Latest Release](https://img.shields.io/github/v/release/TheWaev/hikvision-tv?color=D71820&label=Download%20APK&style=for-the-badge)](https://github.com/TheWaev/hikvision-tv/releases/latest)
-[![Android TV](https://img.shields.io/badge/Android%20TV-API%2026%2B-15803D?style=for-the-badge&logo=android&logoColor=white)](#requirements)
+[![Android TV & Fire OS](https://img.shields.io/badge/Android%20TV%20%2F%20Fire%20OS-API%2026%2B-15803D?style=for-the-badge&logo=android&logoColor=white)](#requirements)
 [![Kotlin](https://img.shields.io/badge/Kotlin-Jetpack%20Compose-14181F?style=for-the-badge&logo=kotlin&logoColor=white)](#building-from-source)
 [![LibVLC](https://img.shields.io/badge/Video-LibVLC%20RTSP-D71820?style=for-the-badge)](#architecture--protocols)
 
@@ -19,7 +19,7 @@
 
 ## Why HikView TV?
 
-Most CCTV apps are built for phones and fight you on a TV remote. **HikView TV** is built from the ground up for **10-foot Android TV & Google TV living-room screens** (including **Chromecast with Google TV 4K**): crisp D-pad focus navigation, automatic LAN NVR discovery, phone QR setup so you never fight an on-screen keyboard, smooth multi-camera grids, floating corner PiP over YouTube or Netflix, and full ISAPI recordings playback.
+Most CCTV apps are built for phones and fight you on a TV remote. **HikView TV** is built from the ground up for **10-foot Android TV, Google TV, and Fire TV living-room screens** (including **Chromecast with Google TV 4K** and **Fire TV Stick / Fire OS 7+**): crisp D-pad focus navigation, automatic LAN NVR discovery, phone QR setup so you never fight an on-screen keyboard, smooth multi-camera grids across **one or multiple NVRs**, floating corner PiP over YouTube or Netflix, and full ISAPI recordings playback.
 
 ---
 
@@ -35,6 +35,20 @@ Most CCTV apps are built for phones and fight you on a TV remote. **HikView TV**
     <td width="50%">
       <img src="docs/screenshots/live-grid-2x2.png" alt="2x2 Live Grid with Auto-Cycle" />
       <p align="center"><b>2×2 Multi-Page Grid & Auto-Cycle</b> — Smooth LQ sub-streams with automatic page cycling, live countdown, and instant Pause/Resume.</p>
+    </td>
+  </tr>
+</table>
+
+### Multi-NVR Combined View (`All NVRs`) & Quick Switcher
+<table>
+  <tr>
+    <td width="50%">
+      <img src="docs/screenshots/multi-nvr-grid.png" alt="Multi-NVR Combined Live Grid" />
+      <p align="center"><b>Combined Multi-NVR Grid</b> — Mix and reorder cameras from multiple Hikvision NVRs in one grid, with NVR-prefixed labels and automatic per-camera routing.</p>
+    </td>
+    <td width="50%">
+      <img src="docs/screenshots/nvr-switcher.png" alt="Switch NVR and Multi-NVR View Dialog" />
+      <p align="center"><b>Instant NVR Switcher</b> — Click the top-left NVR pill to jump between <b>All NVRs</b>, any individual NVR, or add another NVR without leaving the live view.</p>
     </td>
   </tr>
 </table>
@@ -76,9 +90,9 @@ Most CCTV apps are built for phones and fight you on a TV remote. **HikView TV**
 
 | Area | Capabilities |
 | :--- | :--- |
-| **Native Android TV OS** | Appears directly on the Android TV / Google TV home screen (`LEANBACK_LAUNCHER` + TV banner), keeps the screen awake while monitoring, and supports full D-pad & channel-key control. |
+| **Android TV, Google TV & Fire TV** | Appears directly on the TV home screen (`LEANBACK_LAUNCHER` + TV banner), keeps the screen awake while monitoring, supports full D-pad & channel-key control, and ships as a compact ~55 MB ARM-only APK (v1+v2+v3 signed) for **Android 8.0+ / Fire OS 7+**. |
 | **Flexible Live Views** | Switch between **`1×1`**, **`2×2`**, **`3×3`**, **`4×4`**, and **`1+7` Spotlight** (1 large hero camera + up to 7 surrounding cameras). |
-| **Multi-NVR Combined View** | Combine cameras from **multiple Hikvision NVRs** into a single grid (`All NVRs`), pick and reorder cameras across NVRs, with NVR-tagged tiles and automatic per-camera routing for HD full screen, PTZ, PiP, and recordings. |
+| **Multi-NVR Combined View** | Combine cameras from **multiple Hikvision NVRs** into a single grid (`All NVRs`), pick and reorder cameras across NVRs, save an independent layout and auto-cycle timer, keep online NVRs streaming if one drops offline, and route HD full screen, PTZ, PiP, and recordings automatically to each camera's NVR. |
 | **Auto-Cycling Pages** | Automatically cycles through multi-page grids (e.g. 7 cameras across 2 pages of `2×2`) with configurable page dwell time (`5s`–`5m` presets or ±1s/±5s/±10s fine-tuning), live countdown, and instant **Pause / Resume**. |
 | **Custom Camera Order** | Hide unused channels and put your most important cameras (like Front Door & Driveway) into slots `#1` and `#2`. |
 | **Chromecast 4K Tuned** | Forces lightweight LQ sub-streams with software decode on `TextureView` for multi-camera grids so 2 GB RAM devices never exhaust hardware decoders or freeze; switches cleanly to hardware-decoded HD in full screen. |
@@ -106,9 +120,9 @@ Most CCTV apps are built for phones and fight you on a TV remote. **HikView TV**
 ## Installation & Setup
 
 ### Requirements
-- **Android TV / Google TV** running **Android 8.0 (API 26) or newer** (32-bit `armeabi-v7a` and 64-bit `arm64-v8a` included).
-- A **Hikvision NVR** reachable over LAN, VPN, or DDNS with **ISAPI** and **RTSP** enabled (on by default on Hikvision NVRs).
-- **Stream Encryption (Stream Key) turned OFF** on the NVR (see below).
+- **Android TV, Google TV, or Amazon Fire TV** running **Android 8.0 / Fire OS 7 (API 26) or newer** (~55 MB ARM-only APK including 32-bit `armeabi-v7a` and 64-bit `arm64-v8a`, with v1 + v2 + v3 signing for Fire OS compatibility). *Note: Fire TV Stick 4K Select runs Amazon's Linux-based Vega OS, which cannot install Android APKs.*
+- A **Hikvision NVR** (or multiple NVRs) reachable over LAN, VPN, or DDNS with **ISAPI** and **RTSP** enabled (on by default on Hikvision NVRs).
+- **Stream Encryption (Stream Key) turned OFF** on each NVR (see below).
 
 > [!IMPORTANT]
 > **Make sure Stream Encryption (Stream Key) is turned OFF on your NVR.**
@@ -121,15 +135,21 @@ Most CCTV apps are built for phones and fight you on a TV remote. **HikView TV**
 
 ### 1. Sideload the APK
 1. Grab the latest `HikViewTV-v*.apk` from [**GitHub Releases**](https://github.com/TheWaev/hikvision-tv/releases/latest).
-2. Install it onto your TV using **Downloader**, **Send Files to TV**, a USB drive, or ADB:
+2. On **Fire TV Stick (Fire OS 7+)**, ensure **Install unknown apps** is turned **On** for **Downloader** under `Settings → My Fire TV → Developer Options → Install unknown apps`.
+3. Install the APK onto your TV using **Downloader**, **Send Files to TV**, a USB drive, or ADB:
    ```bash
    adb install -r HikViewTV-v2.1.0.apk
    ```
-3. Launch **HikView TV** straight from your Android TV / Google TV Apps row.
+4. Launch **HikView TV** straight from your Android TV, Google TV, or Fire TV Apps row.
 
 ### 2. Connect Your NVR
 - **Fastest way**: Scan the **Quick Phone Setup** QR code on screen with your phone (on the same Wi-Fi) to tap a discovered NVR and type your password in seconds.
 - **TV remote way**: Pick your discovered NVR under **NVRs on Network**, enter your username/password, press **Test Connection**, and click **Save & View Cameras**.
+
+### 3. Combine Multiple NVRs (`All NVRs` View)
+1. Add a second NVR in **NVR** Setup (click **New NVR** in the top right, or **+ Add Another NVR** from the NVR switcher, or scan the QR code from your phone).
+2. Click the **NVR name** pill in the top-left corner of the Live Grid (or **All NVRs** in Setup) to open **Switch NVR / Multi-NVR View** and select **All NVRs**.
+3. Open **Cams** while in **All NVRs** mode to hide or reorder cameras from different NVRs into any slot. Each tile displays its NVR prefix (e.g. `House · 01 Front Door`), and Full Screen HD/SD, PTZ, PiP, and **Clips** automatically connect to whichever NVR owns that camera. If one NVR goes offline, the remaining NVRs keep streaming with a slim top notice.
 
 ### Tip for Chromecast with Google TV 4K (Floating PiP)
 - Google disables native Android PiP on Chromecast 4K, so the first time you press **PiP**, follow the on-screen prompt to allow **Display over other apps** (`Settings → Apps → Special app access → Display over other apps → HikView TV → Allow`). Reopen **HikView TV** at any time to close the floating corner camera.
@@ -141,7 +161,7 @@ Most CCTV apps are built for phones and fight you on a TV remote. **HikView TV**
 - **UI**: 100% **Kotlin + Jetpack Compose** with Material 3, dedicated TV `Dialog` focus isolation, and responsive layout adaptation across 720p compact (`853×480dp`), 1080p standard (`960×540dp`), and 4K TV viewports.
 - **Video Engine**: **LibVLC (`3.6.5`)** with per-stream RTSP TCP/UDP transport, late-frame dropping, staggered tile startup, `TextureView` compositing across all views, and off-thread native player teardown.
 - **Hikvision Integration**: Built-in **RFC 2617 HTTP Digest** client (`OkHttp`) talking directly to Hikvision ISAPI (`/ISAPI/System/deviceInfo`, `/ISAPI/Streaming/channels`, `/ISAPI/ContentMgmt/InputProxy/channels`, `/ISAPI/ContentMgmt/search`, `/ISAPI/PTZCtrl/channels/{id}/continuous`).
-- **Storage**: Multiple NVR profiles, custom camera order, grid layout, PiP corner/size, and auto-cycle preferences stored locally via **Jetpack DataStore** + `kotlinx.serialization`.
+- **Storage**: Multiple NVR profiles, independent single-NVR and `All NVRs` camera order/layouts, PiP corner/size, and auto-cycle preferences stored locally via **Jetpack DataStore** + `kotlinx.serialization`.
 
 ---
 
