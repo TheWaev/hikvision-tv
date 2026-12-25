@@ -20,6 +20,7 @@ import android.view.KeyEvent
 import android.view.WindowManager
 import android.widget.Toast
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.viewModels
 import androidx.compose.foundation.BorderStroke
@@ -125,6 +126,19 @@ class MainActivity : ComponentActivity() {
         setContent {
             HikViewTvTheme {
                 val state by viewModel.uiState.collectAsState()
+
+                val canHandleBack = !inPipMode && (
+                    showOverlayPermissionDialog ||
+                        state.screen is AppScreen.Playback ||
+                        (state.screen is AppScreen.Setup && state.activeProfile?.host?.isNotBlank() == true)
+                    )
+                BackHandler(enabled = canHandleBack) {
+                    if (showOverlayPermissionDialog) {
+                        showOverlayPermissionDialog = false
+                    } else {
+                        viewModel.openLiveGrid()
+                    }
+                }
 
                 // Keep Android 12+ auto-PiP params synced with current screen and camera
                 LaunchedEffect(state.screen, state.channels.size, state.liveMuted, state.focusedGridChannelIndex) {
@@ -514,26 +528,6 @@ class MainActivity : ComponentActivity() {
                     showGridControls = !showGridControls
                     return true
                 }
-            }
-        }
-
-        if (keyCode == KeyEvent.KEYCODE_BACK) {
-            if (showOverlayPermissionDialog) {
-                showOverlayPermissionDialog = false
-                return true
-            }
-            when (screen) {
-                is AppScreen.Playback -> {
-                    viewModel.openLiveGrid()
-                    return true
-                }
-                is AppScreen.Setup -> {
-                    if (viewModel.uiState.value.activeProfile?.host?.isNotBlank() == true) {
-                        viewModel.openLiveGrid()
-                        return true
-                    }
-                }
-                else -> Unit
             }
         }
 
