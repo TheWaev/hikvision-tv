@@ -78,6 +78,7 @@ fun FullScreenCameraScreen(
     var hudPing by remember { mutableIntStateOf(0) }
     var localRefresh by remember { mutableIntStateOf(0) }
     var status by remember(channel.id, useSubStream, localRefresh) { mutableStateOf(StreamStatus.CONNECTING) }
+    var errorDetail by remember(channel.id, useSubStream, localRefresh) { mutableStateOf<String?>(null) }
     var clockText by remember { mutableStateOf(LocalTime.now().format(DateTimeFormatter.ofPattern("HH:mm:ss"))) }
 
     val canvasFocus = remember { FocusRequester() }
@@ -204,7 +205,8 @@ fun FullScreenCameraScreen(
                 useTextureView = false,
                 enableHardwareDecoding = true,
                 reconnectKey = state.streamRefreshNonce + localRefresh,
-                onStatusChanged = { status = it }
+                onStatusChanged = { status = it },
+                onErrorDetail = { errorDetail = it }
             )
         }
 
@@ -221,19 +223,28 @@ fun FullScreenCameraScreen(
                     horizontalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
                     CircularProgressIndicator(
-                        color = TvPalette.Accent,
+                        color = if (status == StreamStatus.ERROR) TvPalette.DangerRed else TvPalette.Accent,
                         strokeWidth = 3.dp,
                         modifier = Modifier.size(26.dp)
                     )
-                    Text(
-                        text = if (status == StreamStatus.RECONNECTING) {
-                            "Reconnecting to ${channel.name}..."
-                        } else {
-                            "Opening ${channel.name} (${if (useSubStream) "SD" else "HD"})..."
-                        },
-                        color = TvPalette.TextPrimary,
-                        fontSize = 17.sp
-                    )
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text(
+                            text = when (status) {
+                                StreamStatus.RECONNECTING -> "Reconnecting to ${channel.name}..."
+                                StreamStatus.ERROR -> "Could not open ${channel.name}"
+                                else -> "Opening ${channel.name} (${if (useSubStream) "SD" else "HD"})..."
+                            },
+                            color = TvPalette.TextPrimary,
+                            fontSize = 17.sp
+                        )
+                        if (!errorDetail.isNullOrBlank() && status != StreamStatus.CONNECTING) {
+                            Text(
+                                text = errorDetail.orEmpty(),
+                                color = TvPalette.TextSecondary,
+                                fontSize = 13.sp
+                            )
+                        }
+                    }
                 }
             }
         }

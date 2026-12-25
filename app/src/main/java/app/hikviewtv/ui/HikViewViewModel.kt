@@ -327,12 +327,17 @@ class HikViewViewModel(application: Application) : AndroidViewModel(application)
             }
             when (val res = isapi.testConnection(draft)) {
                 is ConnectionTestResult.Success -> {
+                    val rtspNote = if (res.rtspReachable) {
+                        "RTSP port ${draft.rtspPort} OK"
+                    } else {
+                        "RTSP port ${draft.rtspPort} unreachable — check NVR RTSP port"
+                    }
                     _uiState.update {
                         it.copy(
                             isTestingConnection = false,
                             deviceInfo = res.deviceInfo,
-                            testStatusMessage = "Connected to ${res.deviceInfo.model} (${res.channelCount} cameras found).",
-                            testStatusIsError = false
+                            testStatusMessage = "Connected to ${res.deviceInfo.model} (${res.channelCount} cameras, $rtspNote).",
+                            testStatusIsError = !res.rtspReachable
                         )
                     }
                 }

@@ -10,6 +10,8 @@ import org.w3c.dom.Document
 import org.w3c.dom.Element
 import org.xml.sax.InputSource
 import java.io.StringReader
+import java.net.InetSocketAddress
+import java.net.Socket
 import java.net.URI
 import java.security.SecureRandom
 import java.security.cert.X509Certificate
@@ -25,7 +27,11 @@ import javax.net.ssl.X509TrustManager
 import javax.xml.parsers.DocumentBuilderFactory
 
 sealed class ConnectionTestResult {
-    data class Success(val deviceInfo: DeviceInfo, val channelCount: Int) : ConnectionTestResult()
+    data class Success(
+        val deviceInfo: DeviceInfo,
+        val channelCount: Int,
+        val rtspReachable: Boolean = true
+    ) : ConnectionTestResult()
     data class Failure(val userMessage: String) : ConnectionTestResult()
 }
 
@@ -71,7 +77,8 @@ class HikvisionIsapiClient {
                         val xml = response.body.string()
                         val info = parseDeviceInfo(xml)
                         val channels = discoverChannelsInternal(client, profile)
-                        ConnectionTestResult.Success(info, channels.size)
+                        val rtspOk = isTcpPortOpen(profile.host.trim(), profile.rtspPort)
+                        ConnectionTestResult.Success(info, channels.size, rtspOk)
                     }
                     401 -> ConnectionTestResult.Failure("Wrong username or password (HTTP 401).")
                     403 -> ConnectionTestResult.Failure("Access denied by NVR (HTTP 403). Check user permissions.")
@@ -261,6 +268,15 @@ class HikvisionIsapiClient {
         } catch (_: Exception) {
             false
         }
+    }
+
+    private fun isTcpPortOpen(host: String, port: Int, timeoutMs: Int = 2_000): Boolean {
+        return runCatching {
+            Socket().use { socket ->
+                socket.connect(InetSocketAddress(host, port), timeoutMs)
+                true
+            }
+        }.getOrDefault(false)
     }
 
     private fun fetchXmlOrNull(client: OkHttpClient, url: String): String? {

@@ -80,7 +80,8 @@ fun TvPillButton(
     selected: Boolean = false,
     primary: Boolean = false,
     danger: Boolean = false,
-    enabled: Boolean = true
+    enabled: Boolean = true,
+    compact: Boolean = false
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     val focused by interactionSource.collectIsFocusedAsState()
@@ -115,7 +116,7 @@ fun TvPillButton(
     Surface(
         modifier = modifier
             .scale(scale)
-            .defaultMinSize(minHeight = 44.dp)
+            .defaultMinSize(minHeight = if (compact) 38.dp else 44.dp)
             .clickable(
                 enabled = enabled,
                 interactionSource = interactionSource,
@@ -127,7 +128,10 @@ fun TvPillButton(
         border = BorderStroke(if (focused) 2.5.dp else 1.dp, borderColor)
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+            modifier = Modifier.padding(
+                horizontal = if (compact) 11.dp else 16.dp,
+                vertical = if (compact) 8.dp else 10.dp
+            ),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.Center
         ) {
@@ -136,14 +140,14 @@ fun TvPillButton(
                     imageVector = icon,
                     contentDescription = null,
                     tint = contentColor,
-                    modifier = Modifier.size(19.dp)
+                    modifier = Modifier.size(if (compact) 17.dp else 19.dp)
                 )
-                Spacer(Modifier.width(8.dp))
+                Spacer(Modifier.width(if (compact) 6.dp else 8.dp))
             }
             Text(
                 text = label,
                 color = contentColor,
-                fontSize = 15.sp,
+                fontSize = if (compact) 13.5.sp else 15.sp,
                 fontWeight = if (focused || selected || primary) FontWeight.Bold else FontWeight.Medium,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis

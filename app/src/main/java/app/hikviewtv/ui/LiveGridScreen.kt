@@ -95,42 +95,48 @@ fun LiveGridScreen(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 24.dp, vertical = 10.dp),
+                        .padding(horizontal = 16.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    // Brand + NVR info
+                    // Brand + NVR info (shrinks gracefully so right-side buttons never clip)
                     Row(
+                        modifier = Modifier
+                            .weight(1f, fill = false)
+                            .padding(end = 10.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        StatusDot(color = TvPalette.LiveGreen, size = 10.dp)
+                        StatusDot(color = TvPalette.LiveGreen, size = 9.dp)
                         Text(
                             text = profile?.name ?: "HikView TV",
                             color = TvPalette.TextPrimary,
-                            fontSize = 18.sp,
+                            fontSize = 16.sp,
                             fontWeight = FontWeight.Bold,
                             maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false)
                         )
                         if (channels.isNotEmpty()) {
                             Text(
                                 text = "${channels.size} cams",
                                 color = TvPalette.TextSecondary,
-                                fontSize = 14.sp
+                                fontSize = 13.sp,
+                                maxLines = 1
                             )
                         }
                     }
 
                     // Grid & action controls
                     Row(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         GridLayout.entries.forEach { gridOption ->
                             TvPillButton(
                                 label = gridOption.label,
                                 selected = layout == gridOption,
+                                compact = true,
                                 onClick = {
                                     viewModel.setGridLayout(gridOption)
                                     onDismissControls()
@@ -139,41 +145,47 @@ fun LiveGridScreen(
                         }
 
                         if (totalPages > 1) {
-                            Spacer(Modifier.width(4.dp))
+                            Spacer(Modifier.width(2.dp))
                             TvPillButton(
                                 label = "${safePage + 1}/$totalPages",
                                 icon = Icons.AutoMirrored.Filled.KeyboardArrowLeft,
+                                compact = true,
                                 onClick = { viewModel.stepGridPage(-1) }
                             )
                             TvPillButton(
                                 label = "Next",
                                 icon = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                                compact = true,
                                 onClick = { viewModel.stepGridPage(1) }
                             )
                         }
 
-                        Spacer(Modifier.width(4.dp))
+                        Spacer(Modifier.width(2.dp))
 
                         if (channels.isNotEmpty()) {
                             TvPillButton(
                                 label = "PiP",
                                 icon = Icons.Default.PictureInPictureAlt,
+                                compact = true,
                                 onClick = { onEnterPip(viewModel.currentSingleCameraIndex()) }
                             )
                         }
                         TvPillButton(
                             label = "Recordings",
                             icon = Icons.Default.History,
+                            compact = true,
                             onClick = { viewModel.openPlayback() }
                         )
                         TvPillButton(
                             label = "Refresh",
                             icon = Icons.Default.Refresh,
+                            compact = true,
                             onClick = { viewModel.refreshLiveStreams() }
                         )
                         TvPillButton(
                             label = "NVR",
                             icon = Icons.Default.Settings,
+                            compact = true,
                             onClick = { viewModel.openSetup(profile) }
                         )
                     }
@@ -325,6 +337,7 @@ private fun CameraGridTile(
     onClick: () -> Unit
 ) {
     var status by remember(rtspUrl, reconnectKey) { mutableStateOf(StreamStatus.CONNECTING) }
+    var errorDetail by remember(rtspUrl, reconnectKey) { mutableStateOf<String?>(null) }
 
     TvFocusableCard(
         onClick = onClick,
@@ -347,7 +360,8 @@ private fun CameraGridTile(
                 enableHardwareDecoding = !isMultiCamera,
                 startupDelayMs = startupDelayMs,
                 reconnectKey = reconnectKey,
-                onStatusChanged = { status = it }
+                onStatusChanged = { status = it },
+                onErrorDetail = { errorDetail = it }
             )
 
             // Connecting / reconnecting veil
@@ -360,13 +374,23 @@ private fun CameraGridTile(
                 ) {
                     Column(
                         horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                        modifier = Modifier.padding(horizontal = 12.dp)
                     ) {
-                        CircularProgressIndicator(
-                            color = if (status == StreamStatus.RECONNECTING) TvPalette.WarningAmber else TvPalette.Accent,
-                            strokeWidth = 2.5.dp,
-                            modifier = Modifier.size(28.dp)
-                        )
+                        if (status == StreamStatus.ERROR) {
+                            Icon(
+                                imageVector = Icons.Default.VideocamOff,
+                                contentDescription = null,
+                                tint = TvPalette.DangerRed,
+                                modifier = Modifier.size(26.dp)
+                            )
+                        } else {
+                            CircularProgressIndicator(
+                                color = if (status == StreamStatus.RECONNECTING) TvPalette.WarningAmber else TvPalette.Accent,
+                                strokeWidth = 2.5.dp,
+                                modifier = Modifier.size(28.dp)
+                            )
+                        }
                         Text(
                             text = when (status) {
                                 StreamStatus.CONNECTING -> "Connecting..."
@@ -377,6 +401,15 @@ private fun CameraGridTile(
                             color = TvPalette.TextPrimary,
                             fontSize = 13.sp
                         )
+                        if (!errorDetail.isNullOrBlank() && status != StreamStatus.CONNECTING) {
+                            Text(
+                                text = errorDetail.orEmpty(),
+                                color = TvPalette.TextSecondary,
+                                fontSize = 11.sp,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
                     }
                 }
             }

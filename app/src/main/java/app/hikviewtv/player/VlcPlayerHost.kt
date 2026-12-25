@@ -43,6 +43,10 @@ object VlcEngine {
     @Volatile
     private var instance: LibVLC? = null
 
+    @Volatile
+    var lastInitError: String? = null
+        private set
+
     /**
      * Multi-threaded background executor so closing 4+ grid MediaPlayers
      * concurrently never blocks the UI thread or serialises behind one slow RTSP teardown.
@@ -53,25 +57,39 @@ object VlcEngine {
 
     fun get(context: Context): LibVLC? {
         return instance ?: synchronized(this) {
-            instance ?: runCatching {
-                LibVLC(
-                    context.applicationContext,
-                    arrayListOf(
-                        "--drop-late-frames",
-                        "--skip-frames",
-                        "--rtsp-tcp",
-                        "--rtsp-frame-buffer-size=800000",
-                        "--network-caching=600",
-                        "--live-caching=400",
-                        "--clock-jitter=0",
-                        "--no-video-title-show",
-                        "--no-stats",
-                        "--avcodec-fast",
-                        "--avcodec-threads=2"
-                    )
-                )
-            }.getOrNull()?.also { instance = it }
+            instance ?: createSafeInstance(context.applicationContext)?.also {
+                instance = it
+                lastInitError = null
+            }
         }
+    }
+
+    /**
+     * Keep global LibVLC constructor options minimal and universally accepted across Android TV
+     * builds. Passing unsupported/module-specific flags to libvlc_new() causes it to return NULL
+     * and throw IllegalStateException. All RTSP/decoder tuning options are applied per-Media instead.
+     */
+    private fun createSafeInstance(appContext: Context): LibVLC? {
+        val firstAttempt = runCatching {
+            LibVLC(
+                appContext,
+                arrayListOf(
+                    "--no-video-title-show",
+                    "--no-stats"
+                )
+            )
+        }
+        if (firstAttempt.isSuccess) return firstAttempt.getOrNull()
+
+        val fallbackAttempt = runCatching {
+            LibVLC(appContext)
+        }
+        if (fallbackAttempt.isSuccess) return fallbackAttempt.getOrNull()
+
+        val err = fallbackAttempt.exceptionOrNull() ?: firstAttempt.exceptionOrNull()
+        lastInitError = err?.let { "${it.javaClass.simpleName}: ${it.message.orEmpty()}".trimEnd(':', ' ') }
+            ?: "LibVLC failed to initialise"
+        return null
     }
 }
 
@@ -143,7 +161,8 @@ fun VlcVideoSurface(
     startupDelayMs: Long = 0L,
     reconnectKey: Int = 0,
     controller: VlcPlaybackController? = null,
-    onStatusChanged: (StreamStatus) -> Unit = {}
+    onStatusChanged: (StreamStatus) -> Unit = {},
+    onErrorDetail: (String?) -> Unit = {}
 ) {
     val lifecycleOwner = LocalLifecycleOwner.current
     var isStarted by remember { mutableStateOf(lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) }
@@ -212,7 +231,8 @@ fun VlcVideoSurface(
             enableHardwareDecoding = enableHardwareDecoding,
             isRetry = retryTick > 0,
             controller = controller,
-            onStatusChanged = { newStatus -> status = newStatus }
+            onStatusChanged = { newStatus -> status = newStatus },
+            onErrorDetail = onErrorDetail
         )
     }
 }
@@ -229,14 +249,18 @@ private fun VlcSingleInstancePlayer(
     enableHardwareDecoding: Boolean,
     isRetry: Boolean,
     controller: VlcPlaybackController?,
-    onStatusChanged: (StreamStatus) -> Unit
+    onStatusChanged: (StreamStatus) -> Unit,
+    onErrorDetail: (String?) -> Unit
 ) {
     val context = LocalContext.current
     val libVlc = remember(context) { VlcEngine.get(context) }
     val mainHandler = remember { Handler(Looper.getMainLooper()) }
 
     if (libVlc == null) {
-        LaunchedEffect(Unit) { onStatusChanged(StreamStatus.ERROR) }
+        LaunchedEffect(Unit) {
+            onErrorDetail(VlcEngine.lastInitError ?: "Player engine failed to start")
+            onStatusChanged(StreamStatus.ERROR)
+        }
         Box(modifier = modifier.background(Color.Black))
         return
     }
@@ -244,12 +268,17 @@ private fun VlcSingleInstancePlayer(
     var localStatus by remember { mutableStateOf(if (isRetry) StreamStatus.RECONNECTING else StreamStatus.CONNECTING) }
     var videoLayout by remember { mutableStateOf<VLCVideoLayout?>(null) }
 
-    val mediaPlayer = remember(libVlc) {
-        runCatching { MediaPlayer(libVlc) }.getOrNull()
+    val mediaPlayerResult = remember(libVlc) {
+        runCatching { MediaPlayer(libVlc) }
     }
+    val mediaPlayer = mediaPlayerResult.getOrNull()
 
     if (mediaPlayer == null) {
-        LaunchedEffect(Unit) { onStatusChanged(StreamStatus.ERROR) }
+        LaunchedEffect(Unit) {
+            val err = mediaPlayerResult.exceptionOrNull()
+            onErrorDetail(err?.localizedMessage ?: err?.javaClass?.simpleName ?: "Could not create player")
+            onStatusChanged(StreamStatus.ERROR)
+        }
         Box(modifier = modifier.background(Color.Black))
         return
     }
@@ -278,6 +307,7 @@ private fun VlcSingleInstancePlayer(
                         }
                         MediaPlayer.Event.Playing -> {
                             localStatus = StreamStatus.PLAYING
+                            onErrorDetail(null)
                             onStatusChanged(StreamStatus.PLAYING)
                             controller?.isPaused = false
                             runCatching { mediaPlayer.volume = if (muted) 0 else 100 }
@@ -294,6 +324,7 @@ private fun VlcSingleInstancePlayer(
                         MediaPlayer.Event.EncounteredError -> {
                             val next = if (isLiveStream) StreamStatus.RECONNECTING else StreamStatus.ERROR
                             localStatus = next
+                            onErrorDetail("RTSP stream rejected or unreachable")
                             onStatusChanged(next)
                         }
                         MediaPlayer.Event.EndReached -> {
@@ -306,24 +337,36 @@ private fun VlcSingleInstancePlayer(
                 }
             }
 
-            val startedOk = runCatching {
-                mediaPlayer.attachViews(layout, null, false, useTextureView)
+            val startResult = runCatching {
+                val attachedWithPreferred = runCatching {
+                    mediaPlayer.attachViews(layout, null, false, useTextureView)
+                }
+                if (attachedWithPreferred.isFailure && useTextureView) {
+                    mediaPlayer.attachViews(layout, null, false, false)
+                } else {
+                    attachedWithPreferred.getOrThrow()
+                }
                 mediaPlayer.videoScale = MediaPlayer.ScaleType.SURFACE_BEST_FIT
                 val media = Media(libVlc, Uri.parse(rtspUrl)).apply {
                     setHWDecoderEnabled(enableHardwareDecoding, false)
+                    addOption(":drop-late-frames")
+                    addOption(":skip-frames")
+                    addOption(":clock-jitter=0")
+                    addOption(":avcodec-fast")
                     if (useTcp) {
                         addOption(":rtsp-tcp")
                     }
                     if (!enableHardwareDecoding) {
-                        // Lighter memory & thread budget for LQ multi-cam grid & PiP on 2 GB Android TV devices
+                        // Lightweight software decode budget for multi-cam LQ grid & PiP on 2 GB Android TV
                         addOption(":avcodec-threads=1")
+                        addOption(":avcodec-skiploopfilter=4")
                         addOption(":rtsp-frame-buffer-size=250000")
                     } else {
                         addOption(":rtsp-frame-buffer-size=800000")
                     }
                     if (isLiveStream) {
-                        addOption(":network-caching=500")
-                        addOption(":live-caching=350")
+                        addOption(":network-caching=600")
+                        addOption(":live-caching=400")
                     } else {
                         addOption(":network-caching=1200")
                     }
@@ -335,10 +378,12 @@ private fun VlcSingleInstancePlayer(
                 media.release()
                 mediaPlayer.volume = if (muted) 0 else 100
                 mediaPlayer.play()
-            }.isSuccess
+            }
 
-            if (!startedOk) {
+            if (startResult.isFailure) {
+                val err = startResult.exceptionOrNull()
                 localStatus = StreamStatus.ERROR
+                onErrorDetail(err?.let { "${it.javaClass.simpleName}: ${it.message.orEmpty()}".trimEnd(':', ' ') })
                 onStatusChanged(StreamStatus.ERROR)
             }
         }
