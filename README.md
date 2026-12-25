@@ -122,7 +122,7 @@ Most CCTV apps are built for phones and fight you on a TV remote. **HikView TV**
 1. Grab the latest `HikViewTV-v*.apk` from [**GitHub Releases**](https://github.com/TheWaev/hikvision-tv/releases/latest).
 2. Install it onto your TV using **Downloader**, **Send Files to TV**, a USB drive, or ADB:
    ```bash
-   adb install -r HikViewTV-v2.0.0.apk
+   adb install -r HikViewTV-v2.0.1.apk
    ```
 3. Launch **HikView TV** straight from your Android TV / Google TV Apps row.
 

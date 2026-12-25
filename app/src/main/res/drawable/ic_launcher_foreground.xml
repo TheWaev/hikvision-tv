@@ -4,20 +4,24 @@
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <!-- Hikvision-inspired bold red aperture ring on clean white tile -->
+    <!-- Classic concentric CCTV camera lens styled for the white Hikvision palette -->
+    <path
+        android:fillColor="#D5DCE6"
+        android:pathData="M54,54m-28,0a28,28 0,1 1,56 0a28,28 0,1 1,-56 0" />
+    <path
+        android:fillColor="#14181F"
+        android:pathData="M54,54m-21,0a21,21 0,1 1,42 0a21,21 0,1 1,-42 0" />
     <path
         android:fillColor="#D71820"
-        android:pathData="M54,23A31,31 0,1 1,23 54A31,31 0,0 1,54 23ZM54,32A22,22 0,1 0,76 54A22,22 0,0 0,54 32Z" />
-    <!-- Subtle geometric notch accent in Hikvision charcoal on top-right arc -->
+        android:pathData="M54,54m-14,0a14,14 0,1 1,28 0a14,14 0,1 1,-28 0" />
     <path
-        android:fillColor="#1F2937"
-        android:pathData="M71,28L79,36L73,42L65,34Z" />
-    <!-- Bold directional camera-stream play emblem in the centre -->
-    <path
-        android:fillColor="#D71820"
-        android:pathData="M46,41.5L67.5,54L46,66.5Z" />
-    <!-- Crisp optical lens glint -->
+        android:fillColor="#14181F"
+        android:pathData="M54,54m-7,0a7,7 0,1 1,14 0a7,7 0,1 1,-14 0" />
     <path
         android:fillColor="#FFFFFF"
-        android:pathData="M51.5,50m-2.5,0a2.5,2.5 0,1 1,5 0a2.5,2.5 0,1 1,-5 0" />
+        android:pathData="M48,48m-3,0a3,3 0,1 1,6 0a3,3 0,1 1,-6 0" />
+    <!-- Live status LED indicator -->
+    <path
+        android:fillColor="#16A34A"
+        android:pathData="M78,30m-5,0a5,5 0,1 1,10 0a5,5 0,1 1,-10 0" />
 </vector>
