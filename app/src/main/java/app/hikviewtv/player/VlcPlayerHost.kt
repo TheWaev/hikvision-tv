@@ -17,6 +17,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -267,128 +268,134 @@ private fun VlcSingleInstancePlayer(
 
     var localStatus by remember { mutableStateOf(if (isRetry) StreamStatus.RECONNECTING else StreamStatus.CONNECTING) }
     var videoLayout by remember { mutableStateOf<VLCVideoLayout?>(null) }
+    var activePlayer by remember { mutableStateOf<MediaPlayer?>(null) }
+    val currentMuted by rememberUpdatedState(muted)
 
-    val mediaPlayerResult = remember(libVlc) {
-        runCatching { MediaPlayer(libVlc) }
+    LaunchedEffect(activePlayer, muted) {
+        val mp = activePlayer ?: return@LaunchedEffect
+        runCatching { mp.volume = if (muted) 0 else 100 }
     }
-    val mediaPlayer = mediaPlayerResult.getOrNull()
 
-    if (mediaPlayer == null) {
-        LaunchedEffect(Unit) {
-            val err = mediaPlayerResult.exceptionOrNull()
-            onErrorDetail(err?.localizedMessage ?: err?.javaClass?.simpleName ?: "Could not create player")
+    // Create MediaPlayer ONLY once videoLayout exists so the null -> layout transition
+    // never disposes and releases a remembered MediaPlayer before it starts playing.
+    DisposableEffect(libVlc, videoLayout) {
+        val layout = videoLayout ?: return@DisposableEffect onDispose {}
+
+        val mpResult = runCatching { MediaPlayer(libVlc) }
+        val mediaPlayer = mpResult.getOrNull()
+        if (mediaPlayer == null) {
+            val err = mpResult.exceptionOrNull()
+            localStatus = StreamStatus.ERROR
+            onErrorDetail(err?.let { "${it.javaClass.simpleName}: ${it.message.orEmpty()}".trimEnd(':', ' ') } ?: "Could not create player")
             onStatusChanged(StreamStatus.ERROR)
+            return@DisposableEffect onDispose {}
         }
-        Box(modifier = modifier.background(Color.Black))
-        return
-    }
 
-    LaunchedEffect(mediaPlayer, muted) {
-        runCatching { mediaPlayer.volume = if (muted) 0 else 100 }
-    }
+        var disposed = false
+        activePlayer = mediaPlayer
+        controller?.mediaPlayer = mediaPlayer
 
-    DisposableEffect(mediaPlayer, videoLayout) {
-        val layout = videoLayout
-        if (layout != null) {
-            controller?.mediaPlayer = mediaPlayer
-
-            mediaPlayer.setEventListener { event ->
-                val type = event.type
-                val timeChanged = event.timeChanged
-                val lengthChanged = event.lengthChanged
-                mainHandler.post {
-                    when (type) {
-                        MediaPlayer.Event.Opening,
-                        MediaPlayer.Event.Buffering -> {
-                            if (localStatus != StreamStatus.PLAYING) {
-                                localStatus = if (isRetry) StreamStatus.RECONNECTING else StreamStatus.CONNECTING
-                                onStatusChanged(localStatus)
-                            }
+        mediaPlayer.setEventListener { event ->
+            val type = event.type
+            val timeChanged = event.timeChanged
+            val lengthChanged = event.lengthChanged
+            mainHandler.post {
+                if (disposed) return@post
+                when (type) {
+                    MediaPlayer.Event.Opening,
+                    MediaPlayer.Event.Buffering -> {
+                        if (localStatus != StreamStatus.PLAYING) {
+                            localStatus = if (isRetry) StreamStatus.RECONNECTING else StreamStatus.CONNECTING
+                            onStatusChanged(localStatus)
                         }
-                        MediaPlayer.Event.Playing -> {
-                            localStatus = StreamStatus.PLAYING
-                            onErrorDetail(null)
-                            onStatusChanged(StreamStatus.PLAYING)
-                            controller?.isPaused = false
-                            runCatching { mediaPlayer.volume = if (muted) 0 else 100 }
-                        }
-                        MediaPlayer.Event.Paused -> {
-                            controller?.isPaused = true
-                        }
-                        MediaPlayer.Event.TimeChanged -> {
-                            controller?.currentTimeMs = timeChanged
-                        }
-                        MediaPlayer.Event.LengthChanged -> {
-                            controller?.durationMs = lengthChanged
-                        }
-                        MediaPlayer.Event.EncounteredError -> {
-                            val next = if (isLiveStream) StreamStatus.RECONNECTING else StreamStatus.ERROR
-                            localStatus = next
-                            onErrorDetail("RTSP stream rejected or unreachable")
-                            onStatusChanged(next)
-                        }
-                        MediaPlayer.Event.EndReached -> {
-                            if (isLiveStream) {
-                                localStatus = StreamStatus.RECONNECTING
-                                onStatusChanged(StreamStatus.RECONNECTING)
-                            }
+                    }
+                    MediaPlayer.Event.Playing -> {
+                        localStatus = StreamStatus.PLAYING
+                        onErrorDetail(null)
+                        onStatusChanged(StreamStatus.PLAYING)
+                        controller?.isPaused = false
+                        runCatching { mediaPlayer.volume = if (currentMuted) 0 else 100 }
+                    }
+                    MediaPlayer.Event.Paused -> {
+                        controller?.isPaused = true
+                    }
+                    MediaPlayer.Event.TimeChanged -> {
+                        controller?.currentTimeMs = timeChanged
+                    }
+                    MediaPlayer.Event.LengthChanged -> {
+                        controller?.durationMs = lengthChanged
+                    }
+                    MediaPlayer.Event.EncounteredError -> {
+                        val next = if (isLiveStream) StreamStatus.RECONNECTING else StreamStatus.ERROR
+                        localStatus = next
+                        onErrorDetail("RTSP stream rejected or unreachable")
+                        onStatusChanged(next)
+                    }
+                    MediaPlayer.Event.EndReached -> {
+                        if (isLiveStream) {
+                            localStatus = StreamStatus.RECONNECTING
+                            onStatusChanged(StreamStatus.RECONNECTING)
                         }
                     }
                 }
             }
+        }
 
-            val startResult = runCatching {
-                val attachedWithPreferred = runCatching {
-                    mediaPlayer.attachViews(layout, null, false, useTextureView)
+        val startResult = runCatching {
+            val attachedWithPreferred = runCatching {
+                mediaPlayer.attachViews(layout, null, false, useTextureView)
+            }
+            if (attachedWithPreferred.isFailure && useTextureView) {
+                mediaPlayer.attachViews(layout, null, false, false)
+            } else {
+                attachedWithPreferred.getOrThrow()
+            }
+            mediaPlayer.videoScale = MediaPlayer.ScaleType.SURFACE_BEST_FIT
+            val media = Media(libVlc, Uri.parse(rtspUrl)).apply {
+                setHWDecoderEnabled(enableHardwareDecoding, false)
+                addOption(":drop-late-frames")
+                addOption(":skip-frames")
+                addOption(":clock-jitter=0")
+                addOption(":avcodec-fast")
+                if (useTcp) {
+                    addOption(":rtsp-tcp")
                 }
-                if (attachedWithPreferred.isFailure && useTextureView) {
-                    mediaPlayer.attachViews(layout, null, false, false)
+                if (!enableHardwareDecoding) {
+                    // Lightweight software decode budget for multi-cam LQ grid & PiP on 2 GB Android TV
+                    addOption(":avcodec-threads=1")
+                    addOption(":avcodec-skiploopfilter=4")
+                    addOption(":rtsp-frame-buffer-size=250000")
                 } else {
-                    attachedWithPreferred.getOrThrow()
+                    addOption(":rtsp-frame-buffer-size=800000")
                 }
-                mediaPlayer.videoScale = MediaPlayer.ScaleType.SURFACE_BEST_FIT
-                val media = Media(libVlc, Uri.parse(rtspUrl)).apply {
-                    setHWDecoderEnabled(enableHardwareDecoding, false)
-                    addOption(":drop-late-frames")
-                    addOption(":skip-frames")
-                    addOption(":clock-jitter=0")
-                    addOption(":avcodec-fast")
-                    if (useTcp) {
-                        addOption(":rtsp-tcp")
-                    }
-                    if (!enableHardwareDecoding) {
-                        // Lightweight software decode budget for multi-cam LQ grid & PiP on 2 GB Android TV
-                        addOption(":avcodec-threads=1")
-                        addOption(":avcodec-skiploopfilter=4")
-                        addOption(":rtsp-frame-buffer-size=250000")
-                    } else {
-                        addOption(":rtsp-frame-buffer-size=800000")
-                    }
-                    if (isLiveStream) {
-                        addOption(":network-caching=600")
-                        addOption(":live-caching=400")
-                    } else {
-                        addOption(":network-caching=1200")
-                    }
-                    if (dropAudioTrack) {
-                        addOption(":no-audio")
-                    }
+                if (isLiveStream) {
+                    addOption(":network-caching=600")
+                    addOption(":live-caching=400")
+                } else {
+                    addOption(":network-caching=1200")
                 }
-                mediaPlayer.media = media
-                media.release()
-                mediaPlayer.volume = if (muted) 0 else 100
-                mediaPlayer.play()
+                if (dropAudioTrack) {
+                    addOption(":no-audio")
+                }
             }
+            mediaPlayer.media = media
+            media.release()
+            mediaPlayer.volume = if (currentMuted) 0 else 100
+            mediaPlayer.play()
+        }
 
-            if (startResult.isFailure) {
-                val err = startResult.exceptionOrNull()
-                localStatus = StreamStatus.ERROR
-                onErrorDetail(err?.let { "${it.javaClass.simpleName}: ${it.message.orEmpty()}".trimEnd(':', ' ') })
-                onStatusChanged(StreamStatus.ERROR)
-            }
+        if (startResult.isFailure) {
+            val err = startResult.exceptionOrNull()
+            localStatus = StreamStatus.ERROR
+            onErrorDetail(err?.let { "${it.javaClass.simpleName}: ${it.message.orEmpty()}".trimEnd(':', ' ') })
+            onStatusChanged(StreamStatus.ERROR)
         }
 
         onDispose {
+            disposed = true
+            if (activePlayer === mediaPlayer) {
+                activePlayer = null
+            }
             if (controller?.mediaPlayer === mediaPlayer) {
                 controller.mediaPlayer = null
             }
