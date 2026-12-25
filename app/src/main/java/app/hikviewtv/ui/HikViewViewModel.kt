@@ -44,6 +44,7 @@ data class HikViewUiState(
     val channelError: String? = null,
     val gridPage: Int = 0,
     val autoCycleResetNonce: Int = 0,
+    val spotlightChannelId: Int? = null,
     val focusedGridChannelIndex: Int = 0,
     val streamRefreshNonce: Int = 0,
     val liveMuted: Boolean = true,
@@ -76,10 +77,23 @@ data class HikViewUiState(
             return ordered.ifEmpty { channels }
         }
 
+    /**
+     * Channels in visual order for the active grid layout.
+     * In 1+7 Spotlight view, the chosen main camera is placed in slot 0 with the rest around it.
+     */
+    val displayGridChannels: List<CameraChannel>
+        get() {
+            val base = gridChannels
+            val heroId = spotlightChannelId ?: return base
+            if (activeProfile?.gridLayout != GridLayout.SPOTLIGHT_1_PLUS_7) return base
+            val hero = base.firstOrNull { it.id == heroId } ?: return base
+            return listOf(hero) + base.filterNot { it.id == heroId }
+        }
+
     val totalGridPages: Int
         get() {
             val pageSize = activeProfile?.gridLayout?.pageSize ?: GridLayout.GRID_2X2.pageSize
-            return ((gridChannels.size + pageSize - 1) / pageSize).coerceAtLeast(1)
+            return ((displayGridChannels.size + pageSize - 1) / pageSize).coerceAtLeast(1)
         }
 }
 
@@ -178,6 +192,32 @@ class HikViewViewModel(application: Application) : AndroidViewModel(application)
                 focusedGridChannelIndex = safeIdx,
                 screen = AppScreen.FullScreen(safeIdx)
             )
+        }
+    }
+
+    fun openFullScreenForChannel(channelId: Int) {
+        val channels = _uiState.value.gridChannels
+        val idx = channels.indexOfFirst { it.id == channelId }.takeIf { it >= 0 } ?: 0
+        openFullScreen(idx)
+    }
+
+    fun promoteToSpotlight(channelId: Int) {
+        val channels = _uiState.value.gridChannels
+        val idx = channels.indexOfFirst { it.id == channelId }.takeIf { it >= 0 } ?: 0
+        _uiState.update {
+            it.copy(
+                spotlightChannelId = channelId,
+                gridPage = 0,
+                focusedGridChannelIndex = idx,
+                autoCycleResetNonce = it.autoCycleResetNonce + 1
+            )
+        }
+    }
+
+    fun onGridChannelFocused(channelId: Int) {
+        val idx = _uiState.value.gridChannels.indexOfFirst { it.id == channelId }
+        if (idx >= 0) {
+            _uiState.update { it.copy(focusedGridChannelIndex = idx) }
         }
     }
 
@@ -464,6 +504,7 @@ class HikViewViewModel(application: Application) : AndroidViewModel(application)
                 state.copy(
                     activeProfile = state.activeProfile?.copy(gridChannelIds = normalized),
                     gridPage = 0,
+                    spotlightChannelId = null,
                     focusedGridChannelIndex = 0,
                     autoCycleResetNonce = state.autoCycleResetNonce + 1
                 )

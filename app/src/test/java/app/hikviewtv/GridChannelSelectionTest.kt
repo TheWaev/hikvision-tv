@@ -75,6 +75,14 @@ class GridChannelSelectionTest {
             channels = sevenCams
         )
         assertEquals(7, single.totalGridPages)
+
+        val spotlight = HikViewUiState(
+            activeProfile = NvrProfile(gridLayout = GridLayout.SPOTLIGHT_1_PLUS_7),
+            channels = sevenCams,
+            spotlightChannelId = 5
+        )
+        assertEquals(1, spotlight.totalGridPages)
+        assertEquals(listOf(5, 1, 2, 3, 4, 6, 7), spotlight.displayGridChannels.map { it.id })
     }
 
     @Test

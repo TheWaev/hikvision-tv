@@ -87,7 +87,7 @@ fun LiveGridScreen(
     val profile = state.activeProfile
     val layout = profile?.gridLayout ?: GridLayout.GRID_2X2
     val allChannels = state.channels
-    val channels = state.gridChannels
+    val channels = state.displayGridChannels
     val pageSize = layout.pageSize
     val totalPages = state.totalGridPages
     val safePage = state.gridPage.coerceIn(0, totalPages - 1)
@@ -362,6 +362,129 @@ fun LiveGridScreen(
                             }
                         }
                     }
+                    layout == GridLayout.SPOTLIGHT_1_PLUS_7 && profile != null -> {
+                        val heroChannel = visibleChannels.getOrNull(0)
+                        Column(
+                            modifier = Modifier.fillMaxSize(),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            // Top 3/4: Large main camera (3/4 width) + 3 stacked small cameras (1/4 width)
+                            Row(
+                                modifier = Modifier
+                                    .weight(3f)
+                                    .fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                if (heroChannel != null) {
+                                    CameraGridTile(
+                                        channel = heroChannel,
+                                        rtspUrl = viewModel.buildLiveRtspUrl(heroChannel, subStream = true),
+                                        useTcp = profile.useTcpTransport,
+                                        reconnectKey = state.streamRefreshNonce,
+                                        isMultiCamera = true,
+                                        startupDelayMs = 0L,
+                                        focusActionLabel = "OK • Full Screen",
+                                        modifier = Modifier
+                                            .weight(3f)
+                                            .fillMaxHeight()
+                                            .onFocusChanged { focusState ->
+                                                if (focusState.isFocused) {
+                                                    viewModel.onGridChannelFocused(heroChannel.id)
+                                                }
+                                            }
+                                            .focusRequester(firstTileFocus),
+                                        onClick = { viewModel.openFullScreenForChannel(heroChannel.id) }
+                                    )
+                                } else {
+                                    Box(
+                                        modifier = Modifier
+                                            .weight(3f)
+                                            .fillMaxHeight()
+                                            .background(TvPalette.Bg.copy(alpha = 0.6f), RoundedCornerShape(8.dp))
+                                    )
+                                }
+
+                                Column(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .fillMaxHeight(),
+                                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    for (slotIdx in 1..3) {
+                                        val ch = visibleChannels.getOrNull(slotIdx)
+                                        if (ch != null) {
+                                            CameraGridTile(
+                                                channel = ch,
+                                                rtspUrl = viewModel.buildLiveRtspUrl(ch, subStream = true),
+                                                useTcp = profile.useTcpTransport,
+                                                reconnectKey = state.streamRefreshNonce,
+                                                isMultiCamera = true,
+                                                compactTile = true,
+                                                startupDelayMs = slotIdx * 280L,
+                                                focusActionLabel = "OK • Make Main",
+                                                modifier = Modifier
+                                                    .weight(1f)
+                                                    .fillMaxWidth()
+                                                    .onFocusChanged { focusState ->
+                                                        if (focusState.isFocused) {
+                                                            viewModel.onGridChannelFocused(ch.id)
+                                                        }
+                                                    },
+                                                onClick = { viewModel.promoteToSpotlight(ch.id) }
+                                            )
+                                        } else {
+                                            Box(
+                                                modifier = Modifier
+                                                    .weight(1f)
+                                                    .fillMaxWidth()
+                                                    .background(TvPalette.Bg.copy(alpha = 0.6f), RoundedCornerShape(8.dp))
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+
+                            // Bottom 1/4: 4 small cameras across the bottom
+                            Row(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                for (slotIdx in 4..7) {
+                                    val ch = visibleChannels.getOrNull(slotIdx)
+                                    if (ch != null) {
+                                        CameraGridTile(
+                                            channel = ch,
+                                            rtspUrl = viewModel.buildLiveRtspUrl(ch, subStream = true),
+                                            useTcp = profile.useTcpTransport,
+                                            reconnectKey = state.streamRefreshNonce,
+                                            isMultiCamera = true,
+                                            compactTile = true,
+                                            startupDelayMs = slotIdx * 280L,
+                                            focusActionLabel = "OK • Make Main",
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .fillMaxHeight()
+                                                .onFocusChanged { focusState ->
+                                                    if (focusState.isFocused) {
+                                                        viewModel.onGridChannelFocused(ch.id)
+                                                    }
+                                                },
+                                            onClick = { viewModel.promoteToSpotlight(ch.id) }
+                                        )
+                                    } else {
+                                        Box(
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .fillMaxHeight()
+                                                .background(TvPalette.Bg.copy(alpha = 0.6f), RoundedCornerShape(8.dp))
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
                     else -> {
                         val isMultiCamera = layout != GridLayout.SINGLE
                         Column(
@@ -394,11 +517,11 @@ fun LiveGridScreen(
                                                     .fillMaxHeight()
                                                     .onFocusChanged { focusState ->
                                                         if (focusState.isFocused) {
-                                                            viewModel.onGridTileFocused(globalIndex)
+                                                            viewModel.onGridChannelFocused(channel.id)
                                                         }
                                                     }
                                                     .then(if (slotIdx == 0) Modifier.focusRequester(firstTileFocus) else Modifier),
-                                                onClick = { viewModel.openFullScreen(globalIndex) }
+                                                onClick = { viewModel.openFullScreenForChannel(channel.id) }
                                             )
                                         } else {
                                             Box(
@@ -431,10 +554,13 @@ fun LiveGridScreen(
                 shape = RoundedCornerShape(20.dp)
             ) {
                 Text(
-                    text = if (totalPages > 1) {
-                        "OK: Full Screen   •   1–9: Jump to Camera   •   CH+/−: Page   •   Up: Auto-Cycle, Cams & PiP"
-                    } else {
-                        "OK: Full Screen   •   1–9: Jump to Camera   •   Up: Cams, PiP & Controls"
+                    text = when {
+                        layout == GridLayout.SPOTLIGHT_1_PLUS_7 ->
+                            "OK on Main: Full Screen   •   OK on Small Cam: Make Main   •   Up: Layout, Cams & PiP"
+                        totalPages > 1 ->
+                            "OK: Full Screen   •   1–9: Jump to Camera   •   CH+/−: Page   •   Up: Auto-Cycle, Cams & PiP"
+                        else ->
+                            "OK: Full Screen   •   1–9: Jump to Camera   •   Up: Cams, PiP & Controls"
                     },
                     color = TvPalette.TextSecondary,
                     fontSize = 13.sp,
@@ -446,7 +572,7 @@ fun LiveGridScreen(
         if (showCameraPicker && allChannels.isNotEmpty()) {
             GridCamerasPickerDialog(
                 allChannels = allChannels,
-                initialSelectedIds = channels.map { it.id },
+                initialSelectedIds = state.gridChannels.map { it.id },
                 onSave = { orderedIds ->
                     viewModel.updateGridChannels(orderedIds)
                     showCameraPicker = false
@@ -868,6 +994,8 @@ private fun CameraGridTile(
     isMultiCamera: Boolean,
     startupDelayMs: Long,
     modifier: Modifier = Modifier,
+    compactTile: Boolean = false,
+    focusActionLabel: String = "OK • Full Screen",
     onClick: () -> Unit
 ) {
     var status by remember(rtspUrl, reconnectKey) { mutableStateOf(StreamStatus.CONNECTING) }
@@ -955,12 +1083,15 @@ private fun CameraGridTile(
                 shape = RoundedCornerShape(6.dp),
                 modifier = Modifier
                     .align(Alignment.TopStart)
-                    .padding(10.dp)
+                    .padding(if (compactTile) 6.dp else 10.dp)
             ) {
                 Row(
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                    modifier = Modifier.padding(
+                        horizontal = if (compactTile) 7.dp else 10.dp,
+                        vertical = if (compactTile) 3.dp else 5.dp
+                    ),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(7.dp)
+                    horizontalArrangement = Arrangement.spacedBy(if (compactTile) 5.dp else 7.dp)
                 ) {
                     StatusDot(
                         color = when (status) {
@@ -968,17 +1099,17 @@ private fun CameraGridTile(
                             StreamStatus.CONNECTING, StreamStatus.RECONNECTING -> TvPalette.WarningAmber
                             StreamStatus.ERROR -> TvPalette.DangerRed
                         },
-                        size = 8.dp
+                        size = if (compactTile) 6.dp else 8.dp
                     )
                     Text(
                         text = "${channel.displayNumber}  ${channel.name}",
                         color = if (focused) TvPalette.Accent else TvPalette.TextPrimary,
-                        fontSize = 14.sp,
+                        fontSize = if (compactTile) 11.5.sp else 14.sp,
                         fontWeight = FontWeight.SemiBold,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
-                    if (isMultiCamera) {
+                    if (isMultiCamera && !compactTile) {
                         Text(
                             text = "LQ",
                             color = TvPalette.TextSecondary,
@@ -996,14 +1127,17 @@ private fun CameraGridTile(
                     shape = RoundedCornerShape(6.dp),
                     modifier = Modifier
                         .align(Alignment.BottomEnd)
-                        .padding(10.dp)
+                        .padding(if (compactTile) 6.dp else 10.dp)
                 ) {
                     Text(
-                        text = "OK • Full Screen",
+                        text = focusActionLabel,
                         color = TvPalette.AccentDark,
-                        fontSize = 12.sp,
+                        fontSize = if (compactTile) 10.5.sp else 12.sp,
                         fontWeight = FontWeight.Bold,
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                        modifier = Modifier.padding(
+                            horizontal = if (compactTile) 7.dp else 10.dp,
+                            vertical = if (compactTile) 3.dp else 4.dp
+                        )
                     )
                 }
             }

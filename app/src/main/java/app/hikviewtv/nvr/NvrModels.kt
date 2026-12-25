@@ -4,13 +4,17 @@ import kotlinx.serialization.Serializable
 import java.util.UUID
 
 @Serializable
-enum class GridLayout(val columns: Int, val rows: Int, val label: String) {
+enum class GridLayout(
+    val columns: Int,
+    val rows: Int,
+    val label: String,
+    val pageSize: Int = columns * rows
+) {
     SINGLE(1, 1, "1×1"),
     GRID_2X2(2, 2, "2×2"),
     GRID_3X3(3, 3, "3×3"),
-    GRID_4X4(4, 4, "4×4");
-
-    val pageSize: Int get() = columns * rows
+    GRID_4X4(4, 4, "4×4"),
+    SPOTLIGHT_1_PLUS_7(4, 4, "1+7", pageSize = 8);
 }
 
 @Serializable
