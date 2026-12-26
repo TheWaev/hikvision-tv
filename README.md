@@ -6,12 +6,12 @@
 
 **A native Android TV, Google TV & Fire TV app for watching one or more Hikvision NVRs from the sofa with your TV remote.**
 
-[![Latest Release](https://img.shields.io/github/v/release/TheWaev/hikvision-tv?color=D71820&label=Download%20APK&style=for-the-badge)](https://github.com/TheWaev/hikvision-tv/releases/latest)
+[![Latest Release](https://img.shields.io/github/v/release/TheWaev/HikView-TV?color=D71820&label=Download%20APK&style=for-the-badge)](https://github.com/TheWaev/HikView-TV/releases/latest)
 [![Android TV & Fire OS](https://img.shields.io/badge/Android%20TV%20%2F%20Fire%20OS-API%2026%2B-15803D?style=for-the-badge&logo=android&logoColor=white)](#requirements)
 [![Kotlin](https://img.shields.io/badge/Kotlin-Jetpack%20Compose-14181F?style=for-the-badge&logo=kotlin&logoColor=white)](#building-from-source)
 [![LibVLC](https://img.shields.io/badge/Video-LibVLC%20RTSP-D71820?style=for-the-badge)](#architecture--protocols)
 
-[Download Latest APK](https://github.com/TheWaev/hikvision-tv/releases/latest) • [Screenshots](#screenshots) • [Features](#features) • [TV Remote Guide](#tv-remote-controls) • [Setup & Sideloading](#installation--setup)
+[Download Latest APK](https://github.com/TheWaev/HikView-TV/releases/latest) • [Screenshots](#screenshots) • [Features](#features) • [TV Remote Guide](#tv-remote-controls) • [Setup & Sideloading](#installation--setup)
 
 </div>
 
@@ -134,7 +134,7 @@ Most CCTV apps are built for phones and fight you on a TV remote. **HikView TV**
 > *Hik-Connect on your phone continues to work normally with Stream Encryption disabled.*
 
 ### 1. Sideload the APK
-1. Grab the latest `HikViewTV-v*.apk` from [**GitHub Releases**](https://github.com/TheWaev/hikvision-tv/releases/latest).
+1. Grab the latest `HikViewTV-v*.apk` from [**GitHub Releases**](https://github.com/TheWaev/HikView-TV/releases/latest).
 2. On **Fire TV Stick (Fire OS 7+)**, ensure **Install unknown apps** is turned **On** for **Downloader** under `Settings → My Fire TV → Developer Options → Install unknown apps`.
 3. Install the APK onto your TV using **Downloader**, **Send Files to TV**, a USB drive, or ADB:
    ```bash
