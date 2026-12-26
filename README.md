@@ -138,7 +138,7 @@ Most CCTV apps are built for phones and fight you on a TV remote. **HikView TV**
 2. On **Fire TV Stick (Fire OS 7+)**, ensure **Install unknown apps** is turned **On** for **Downloader** under `Settings → My Fire TV → Developer Options → Install unknown apps`.
 3. Install the APK onto your TV using **Downloader**, **Send Files to TV**, a USB drive, or ADB:
    ```bash
-   adb install -r HikViewTV-v2.1.0.apk
+   adb install -r HikViewTV-v2.1.1.apk
    ```
 4. Launch **HikView TV** straight from your Android TV, Google TV, or Fire TV Apps row.
 

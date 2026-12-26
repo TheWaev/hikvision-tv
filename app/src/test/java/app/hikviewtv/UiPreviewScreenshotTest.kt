@@ -55,6 +55,7 @@ import app.hikviewtv.ui.NvrSwitcherDialog
 import app.hikviewtv.ui.PlaybackScreen
 import app.hikviewtv.ui.SetupScreen
 import app.hikviewtv.ui.TvPalette
+import app.hikviewtv.ui.TvTextEditDialog
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -246,6 +247,21 @@ class UiPreviewScreenshotTest {
         )
         captureIfEnabled("1080p_setup.png") {
             SetupScreen(state = state, viewModel = vm)
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w960dp-h540dp-land-xhdpi")
+    fun capture_1080p_setupEditDialog() {
+        captureIfEnabled("1080p_setup_edit_dialog.png", isModalDialog = true) {
+            TvTextEditDialog(
+                label = "Password",
+                placeholder = "NVR password",
+                initialValue = "demo-password",
+                isPassword = true,
+                onConfirm = {},
+                onDismiss = {}
+            )
         }
     }
 
