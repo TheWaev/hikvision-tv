@@ -15,6 +15,7 @@ import app.hikviewtv.nvr.MultiNvrConfig
 import app.hikviewtv.nvr.NvrProfile
 import app.hikviewtv.nvr.ProfileStore
 import app.hikviewtv.nvr.RecordingClip
+import app.hikviewtv.nvr.RtspProbeStatus
 import app.hikviewtv.nvr.clampAutoCycleSeconds
 import app.hikviewtv.setup.PhoneSetupServer
 import app.hikviewtv.setup.QrCodeGenerator
@@ -332,7 +333,7 @@ class HikViewViewModel internal constructor(
         openFullScreen(idx)
     }
 
-    fun stepFullScreenChannel(delta: Int) {
+    fun stepFullScreenChannel(delta: Int, manual: Boolean = true) {
         val channels = _uiState.value.gridChannels
         if (channels.isEmpty()) return
         val currentIdx = when (val s = _uiState.value.screen) {
@@ -343,7 +344,8 @@ class HikViewViewModel internal constructor(
         _uiState.update {
             it.copy(
                 focusedGridChannelIndex = next,
-                screen = AppScreen.FullScreen(next)
+                screen = AppScreen.FullScreen(next),
+                autoCycleResetNonce = if (manual) it.autoCycleResetNonce + 1 else it.autoCycleResetNonce
             )
         }
     }
@@ -493,17 +495,22 @@ class HikViewViewModel internal constructor(
             }
             when (val res = isapi.testConnection(draft)) {
                 is ConnectionTestResult.Success -> {
-                    val rtspNote = if (res.rtspReachable) {
-                        "RTSP port ${draft.rtspPort} OK"
-                    } else {
-                        "RTSP port ${draft.rtspPort} unreachable — check NVR RTSP port"
+                    val (rtspNote, isError) = when (res.rtspStatus) {
+                        RtspProbeStatus.OK ->
+                            "RTSP port ${draft.rtspPort} OK" to false
+                        RtspProbeStatus.DIGEST_ONLY_WARNING ->
+                            "RTSP port ${draft.rtspPort} uses Digest-only auth (if video fails, set NVR RTSP Auth to digest/basic)" to true
+                        RtspProbeStatus.AUTH_REJECTED ->
+                            "RTSP login rejected on port ${draft.rtspPort} (set NVR RTSP Auth to digest/basic and check password)" to true
+                        RtspProbeStatus.PORT_CLOSED ->
+                            "RTSP port ${draft.rtspPort} unreachable — check NVR RTSP port" to true
                     }
                     _uiState.update {
                         it.copy(
                             isTestingConnection = false,
                             deviceInfo = res.deviceInfo,
                             testStatusMessage = "Connected to ${res.deviceInfo.model} (${res.channelCount} cameras, $rtspNote).",
-                            testStatusIsError = !res.rtspReachable
+                            testStatusIsError = isError
                         )
                     }
                 }
@@ -704,42 +711,42 @@ class HikViewViewModel internal constructor(
 
     fun setAutoCycleEnabled(enabled: Boolean) {
         val multiMode = _uiState.value.isMultiNvrMode
+        _uiState.update { state ->
+            if (multiMode) {
+                state.copy(
+                    multiNvrConfig = state.multiNvrConfig.copy(autoCycleEnabled = enabled),
+                    autoCycleResetNonce = state.autoCycleResetNonce + 1
+                )
+            } else {
+                state.copy(
+                    activeProfile = state.activeProfile?.copy(autoCycleEnabled = enabled),
+                    autoCycleResetNonce = state.autoCycleResetNonce + 1
+                )
+            }
+        }
         viewModelScope.launch {
             store.updateActiveAutoCycle(enabled = enabled)
-            _uiState.update { state ->
-                if (multiMode) {
-                    state.copy(
-                        multiNvrConfig = state.multiNvrConfig.copy(autoCycleEnabled = enabled),
-                        autoCycleResetNonce = state.autoCycleResetNonce + 1
-                    )
-                } else {
-                    state.copy(
-                        activeProfile = state.activeProfile?.copy(autoCycleEnabled = enabled),
-                        autoCycleResetNonce = state.autoCycleResetNonce + 1
-                    )
-                }
-            }
         }
     }
 
     fun setAutoCycleIntervalSeconds(seconds: Int) {
         val clamped = clampAutoCycleSeconds(seconds)
         val multiMode = _uiState.value.isMultiNvrMode
+        _uiState.update { state ->
+            if (multiMode) {
+                state.copy(
+                    multiNvrConfig = state.multiNvrConfig.copy(autoCycleIntervalSeconds = clamped),
+                    autoCycleResetNonce = state.autoCycleResetNonce + 1
+                )
+            } else {
+                state.copy(
+                    activeProfile = state.activeProfile?.copy(autoCycleIntervalSeconds = clamped),
+                    autoCycleResetNonce = state.autoCycleResetNonce + 1
+                )
+            }
+        }
         viewModelScope.launch {
             store.updateActiveAutoCycle(intervalSeconds = clamped)
-            _uiState.update { state ->
-                if (multiMode) {
-                    state.copy(
-                        multiNvrConfig = state.multiNvrConfig.copy(autoCycleIntervalSeconds = clamped),
-                        autoCycleResetNonce = state.autoCycleResetNonce + 1
-                    )
-                } else {
-                    state.copy(
-                        activeProfile = state.activeProfile?.copy(autoCycleIntervalSeconds = clamped),
-                        autoCycleResetNonce = state.autoCycleResetNonce + 1
-                    )
-                }
-            }
         }
     }
 
@@ -783,6 +790,10 @@ class HikViewViewModel internal constructor(
 
     fun useTcpFor(channel: CameraChannel): Boolean =
         _uiState.value.resolveProfileFor(channel)?.useTcpTransport ?: true
+
+    internal fun setUiStateForTest(transform: (HikViewUiState) -> HikViewUiState) {
+        _uiState.update(transform)
+    }
 
     private fun loadChannelsFor(profile: NvrProfile) {
         loadChannelsJob?.cancel()

@@ -27,9 +27,12 @@ import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.ControlCamera
 import androidx.compose.material.icons.filled.Hd
 import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PictureInPictureAlt
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Sd
+import androidx.compose.material.icons.filled.Timer
 import androidx.compose.material.icons.filled.ZoomIn
 import androidx.compose.material.icons.filled.ZoomOut
 import androidx.compose.material3.CircularProgressIndicator
@@ -56,6 +59,10 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
+import app.hikviewtv.nvr.formatAutoCycleSeconds
 import app.hikviewtv.player.StreamStatus
 import app.hikviewtv.player.VlcVideoSurface
 import kotlinx.coroutines.delay
@@ -76,11 +83,46 @@ fun FullScreenCameraScreen(
     var useSubStream by remember(channel.uniqueKey) { mutableStateOf(profile.preferSubStreamInFullScreen) }
     var showHud by remember { mutableStateOf(true) }
     var ptzMode by remember(channel.uniqueKey) { mutableStateOf(false) }
+    var showCycleDialog by remember { mutableStateOf(false) }
     var hudPing by remember { mutableIntStateOf(0) }
     var localRefresh by remember { mutableIntStateOf(0) }
     var status by remember(channel.uniqueKey, useSubStream, localRefresh) { mutableStateOf(StreamStatus.CONNECTING) }
     var errorDetail by remember(channel.uniqueKey, useSubStream, localRefresh) { mutableStateOf<String?>(null) }
     var clockText by remember { mutableStateOf(LocalTime.now().format(DateTimeFormatter.ofPattern("HH:mm:ss"))) }
+
+    val autoCycleEnabled = state.activeAutoCycleEnabled
+    val autoCycleIntervalSeconds = state.activeAutoCycleIntervalSeconds
+    val canCycleCameras = visibleChannels.size > 1
+
+    val lifecycleOwner = LocalLifecycleOwner.current
+    var isStarted by remember {
+        mutableStateOf(lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED))
+    }
+    LaunchedEffect(lifecycleOwner) {
+        lifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            isStarted = true
+            try {
+                kotlinx.coroutines.awaitCancellation()
+            } finally {
+                isStarted = false
+            }
+        }
+    }
+
+    val autoCycleActive = isStarted && canCycleCameras && autoCycleEnabled && !ptzMode && !showCycleDialog
+    var secondsRemaining by remember(autoCycleIntervalSeconds) {
+        mutableIntStateOf(autoCycleIntervalSeconds)
+    }
+
+    LaunchedEffect(autoCycleActive, channelIndex, autoCycleIntervalSeconds, state.autoCycleResetNonce) {
+        secondsRemaining = autoCycleIntervalSeconds
+        if (!autoCycleActive) return@LaunchedEffect
+        while (secondsRemaining > 0) {
+            delay(1_000L)
+            secondsRemaining -= 1
+        }
+        viewModel.stepFullScreenChannel(1, manual = false)
+    }
 
     val canvasFocus = remember { FocusRequester() }
     val firstHudButtonFocus = remember { FocusRequester() }
@@ -96,15 +138,16 @@ fun FullScreenCameraScreen(
         }
     }
 
-    // Auto-hide HUD after 5.5 seconds when not in PTZ mode
-    LaunchedEffect(showHud, hudPing, ptzMode) {
-        if (showHud && !ptzMode) {
+    // Auto-hide HUD after 5.5 seconds when not in PTZ mode or editing cycle timer
+    LaunchedEffect(showHud, hudPing, ptzMode, showCycleDialog) {
+        if (showHud && !ptzMode && !showCycleDialog) {
             delay(5_500L)
             showHud = false
         }
     }
 
-    LaunchedEffect(showHud) {
+    LaunchedEffect(showHud, showCycleDialog) {
+        if (showCycleDialog) return@LaunchedEffect
         if (showHud) {
             runCatching { firstHudButtonFocus.requestFocus() }
         } else {
@@ -331,6 +374,20 @@ fun FullScreenCameraScreen(
                                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
                             )
                         }
+                        if (canCycleCameras && autoCycleEnabled) {
+                            Surface(
+                                color = TvPalette.VideoOverlayBg,
+                                shape = RoundedCornerShape(6.dp)
+                            ) {
+                                Text(
+                                    text = "↻ ${secondsRemaining}s",
+                                    color = TvPalette.VideoOverlayText,
+                                    fontSize = 11.5.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                                )
+                            }
+                        }
                     }
 
                     Text(
@@ -428,15 +485,33 @@ fun FullScreenCameraScreen(
                     }
 
                     Row(
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            text = "Camera ${channelIndex + 1} of ${visibleChannels.size}  •  Press Home or PiP to float this camera over other apps",
+                            text = "Camera ${channelIndex + 1} of ${visibleChannels.size}  •  Press PiP to float over other apps",
                             color = TvPalette.VideoOverlaySecondary,
-                            fontSize = 13.sp
+                            fontSize = 12.5.sp,
+                            modifier = Modifier.weight(1f)
                         )
-                        Spacer(Modifier.width(4.dp))
+                        if (canCycleCameras) {
+                            TvPillButton(
+                                label = if (autoCycleEnabled) "Cycle: ${secondsRemaining}s" else "Cycle Off",
+                                icon = if (autoCycleEnabled) Icons.Default.Pause else Icons.Default.PlayArrow,
+                                selected = autoCycleEnabled,
+                                compact = true,
+                                onDarkVideo = true,
+                                onClick = { viewModel.toggleAutoCycle(); hudPing++ }
+                            )
+                            TvPillButton(
+                                label = formatAutoCycleSeconds(autoCycleIntervalSeconds),
+                                icon = Icons.Default.Timer,
+                                compact = true,
+                                onDarkVideo = true,
+                                onClick = { showCycleDialog = true; hudPing++ }
+                            )
+                        }
                         TvPillButton(
                             label = "Zoom +",
                             icon = Icons.Default.ZoomIn,
@@ -454,6 +529,22 @@ fun FullScreenCameraScreen(
                     }
                 }
             }
+        }
+
+        if (showCycleDialog && canCycleCameras) {
+            AutoCycleDialog(
+                layoutLabel = "Full Screen / PiP",
+                cameraCount = visibleChannels.size,
+                totalPages = visibleChannels.size,
+                enabled = autoCycleEnabled,
+                intervalSeconds = autoCycleIntervalSeconds,
+                onSetEnabled = { viewModel.setAutoCycleEnabled(it) },
+                onSetInterval = { viewModel.setAutoCycleIntervalSeconds(it) },
+                onDismiss = {
+                    showCycleDialog = false
+                    hudPing++
+                }
+            )
         }
     }
 }

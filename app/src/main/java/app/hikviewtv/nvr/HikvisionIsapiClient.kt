@@ -26,11 +26,19 @@ import javax.net.ssl.TrustManager
 import javax.net.ssl.X509TrustManager
 import javax.xml.parsers.DocumentBuilderFactory
 
+enum class RtspProbeStatus {
+    OK,
+    DIGEST_ONLY_WARNING,
+    AUTH_REJECTED,
+    PORT_CLOSED
+}
+
 sealed class ConnectionTestResult {
     data class Success(
         val deviceInfo: DeviceInfo,
         val channelCount: Int,
-        val rtspReachable: Boolean = true
+        val rtspReachable: Boolean = true,
+        val rtspStatus: RtspProbeStatus = if (rtspReachable) RtspProbeStatus.OK else RtspProbeStatus.PORT_CLOSED
     ) : ConnectionTestResult()
     data class Failure(val userMessage: String) : ConnectionTestResult()
 }
@@ -77,8 +85,15 @@ class HikvisionIsapiClient {
                         val xml = response.body.string()
                         val info = parseDeviceInfo(xml)
                         val channels = discoverChannelsInternal(client, profile)
-                        val rtspOk = isTcpPortOpen(profile.host.trim(), profile.rtspPort)
-                        ConnectionTestResult.Success(info, channels.size, rtspOk)
+                        val probeChannel = channels.firstOrNull()
+                        val streamId = probeChannel?.subStreamId ?: 102
+                        val rtspStatus = probeRtsp(profile, streamId)
+                        ConnectionTestResult.Success(
+                            deviceInfo = info,
+                            channelCount = channels.size,
+                            rtspReachable = rtspStatus != RtspProbeStatus.PORT_CLOSED,
+                            rtspStatus = rtspStatus
+                        )
                     }
                     401 -> ConnectionTestResult.Failure("Wrong username or password (HTTP 401).")
                     403 -> ConnectionTestResult.Failure("Access denied by NVR (HTTP 403). Check user permissions.")
@@ -270,13 +285,97 @@ class HikvisionIsapiClient {
         }
     }
 
-    private fun isTcpPortOpen(host: String, port: Int, timeoutMs: Int = 2_000): Boolean {
+    private fun probeRtsp(profile: NvrProfile, streamId: Int, timeoutMs: Int = 2_000): RtspProbeStatus {
+        val host = profile.host.trim()
+        val port = profile.rtspPort
         return runCatching {
             Socket().use { socket ->
                 socket.connect(InetSocketAddress(host, port), timeoutMs)
-                true
+                socket.soTimeout = timeoutMs
+
+                val rtspUri = "rtsp://$host:$port/Streaming/Channels/$streamId"
+                val out = socket.getOutputStream()
+                val reader = socket.getInputStream().bufferedReader(Charsets.ISO_8859_1)
+
+                fun sendDescribe(cseq: Int, authHeader: String? = null): Pair<Int, List<String>>? {
+                    val req = buildString {
+                        append("DESCRIBE $rtspUri RTSP/1.0\r\n")
+                        append("CSeq: $cseq\r\n")
+                        append("User-Agent: HikViewTV\r\n")
+                        append("Accept: application/sdp\r\n")
+                        if (!authHeader.isNullOrBlank()) {
+                            append("Authorization: $authHeader\r\n")
+                        }
+                        append("\r\n")
+                    }
+                    out.write(req.toByteArray(Charsets.ISO_8859_1))
+                    out.flush()
+
+                    val statusLine = reader.readLine() ?: return null
+                    val code = parseRtspStatusCode(statusLine) ?: return null
+                    val wwwAuthHeaders = mutableListOf<String>()
+                    var contentLength = 0
+                    while (true) {
+                        val line = reader.readLine() ?: break
+                        if (line.isEmpty()) break
+                        if (line.startsWith("WWW-Authenticate:", ignoreCase = true)) {
+                            wwwAuthHeaders += line.substringAfter(':').trim()
+                        } else if (line.startsWith("Content-Length:", ignoreCase = true)) {
+                            contentLength = line.substringAfter(':').trim().toIntOrNull() ?: 0
+                        }
+                    }
+                    if (contentLength > 0) {
+                        val skipBuf = CharArray(contentLength.coerceAtMost(8192))
+                        var remaining = contentLength
+                        while (remaining > 0) {
+                            val read = reader.read(skipBuf, 0, remaining.coerceAtMost(skipBuf.size))
+                            if (read <= 0) break
+                            remaining -= read
+                        }
+                    }
+                    return code to wwwAuthHeaders
+                }
+
+                val first = sendDescribe(cseq = 1) ?: return@runCatching RtspProbeStatus.OK
+                val (code1, authHeaders1) = first
+                when (code1) {
+                    in 200..299 -> RtspProbeStatus.OK
+                    401 -> {
+                        val hasDigest = authHeaders1.any { it.startsWith("Digest ", ignoreCase = true) }
+                        val hasBasic = authHeaders1.any { it.startsWith("Basic", ignoreCase = true) }
+                        val digestHeader = authHeaders1.firstOrNull { it.startsWith("Digest ", ignoreCase = true) }
+
+                        val authHeader = when {
+                            digestHeader != null -> {
+                                val challenge = DigestAuth.parseDigestChallenge(digestHeader)
+                                challenge?.let {
+                                    DigestAuth.buildAuthorizationHeader(
+                                        challenge = it,
+                                        username = profile.username,
+                                        password = profile.password,
+                                        method = "DESCRIBE",
+                                        uri = rtspUri
+                                    )
+                                }
+                            }
+                            hasBasic -> okhttp3.Credentials.basic(profile.username, profile.password, Charsets.UTF_8)
+                            else -> null
+                        } ?: return@runCatching RtspProbeStatus.AUTH_REJECTED
+
+                        val second = sendDescribe(cseq = 2, authHeader = authHeader)
+                            ?: return@runCatching if (hasDigest && !hasBasic) RtspProbeStatus.DIGEST_ONLY_WARNING else RtspProbeStatus.OK
+                        val (code2, _) = second
+                        when {
+                            code2 in 200..299 && hasDigest && !hasBasic -> RtspProbeStatus.DIGEST_ONLY_WARNING
+                            code2 in 200..299 -> RtspProbeStatus.OK
+                            code2 == 401 -> RtspProbeStatus.AUTH_REJECTED
+                            else -> RtspProbeStatus.OK
+                        }
+                    }
+                    else -> RtspProbeStatus.OK
+                }
             }
-        }.getOrDefault(false)
+        }.getOrElse { RtspProbeStatus.PORT_CLOSED }
     }
 
     private fun fetchXmlOrNull(client: OkHttpClient, url: String): String? {
@@ -306,6 +405,12 @@ class HikvisionIsapiClient {
     }
 
     companion object {
+
+        internal fun parseRtspStatusCode(statusLine: String): Int? {
+            val parts = statusLine.trim().split(Regex("\\s+"))
+            if (parts.size < 2 || !parts[0].startsWith("RTSP/", ignoreCase = true)) return null
+            return parts[1].toIntOrNull()
+        }
 
         fun buildLiveRtspUrl(profile: NvrProfile, channel: CameraChannel, subStream: Boolean): String {
             val streamId = if (subStream) channel.subStreamId else channel.mainStreamId

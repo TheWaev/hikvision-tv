@@ -125,4 +125,12 @@ class HikvisionIsapiClientTest {
         assertEquals(101 to 102, map[1])
         assertEquals(201 to 202, map[2])
     }
+
+    @Test
+    fun parsesRtspStatusCodes() {
+        assertEquals(200, HikvisionIsapiClient.parseRtspStatusCode("RTSP/1.0 200 OK"))
+        assertEquals(401, HikvisionIsapiClient.parseRtspStatusCode("RTSP/1.0 401 Unauthorized"))
+        assertEquals(404, HikvisionIsapiClient.parseRtspStatusCode("RTSP/1.0 404 Stream Not Found"))
+        assertEquals(null, HikvisionIsapiClient.parseRtspStatusCode("HTTP/1.1 200 OK"))
+    }
 }

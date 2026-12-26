@@ -93,7 +93,7 @@ Most CCTV apps are built for phones and fight you on a TV remote. **HikView TV**
 | **Android TV, Google TV & Fire TV** | Appears directly on the TV home screen (`LEANBACK_LAUNCHER` + TV banner), keeps the screen awake while monitoring, supports full D-pad & channel-key control, and ships as a compact ~55 MB ARM-only APK (v1+v2+v3 signed) for **Android 8.0+ / Fire OS 7+**. |
 | **Flexible Live Views** | Switch between **`1×1`**, **`2×2`**, **`3×3`**, **`4×4`**, and **`1+7` Spotlight** (1 large hero camera + up to 7 surrounding cameras). |
 | **Multi-NVR Combined View** | Combine cameras from **multiple Hikvision NVRs** into a single grid (`All NVRs`), pick and reorder cameras across NVRs, save an independent layout and auto-cycle timer, keep online NVRs streaming if one drops offline, and route HD full screen, PTZ, PiP, and recordings automatically to each camera's NVR. |
-| **Auto-Cycling Pages** | Automatically cycles through multi-page grids (e.g. 7 cameras across 2 pages of `2×2`) with configurable page dwell time (`5s`–`5m` presets or ±1s/±5s/±10s fine-tuning), live countdown, and instant **Pause / Resume**. |
+| **Auto-Cycling Everywhere** | Automatically cycles through multi-page grids (e.g. 7 cameras across 2 pages of `2×2`), **Full Screen**, **native PiP**, and **floating corner PiP** with configurable dwell time (`5s`–`5m` presets or ±1s/±5s/±10s fine-tuning), live countdown, automatic pause during PTZ, and instant **Pause / Resume**. |
 | **Custom Camera Order** | Hide unused channels and put your most important cameras (like Front Door & Driveway) into slots `#1` and `#2`. |
 | **Chromecast 4K Tuned** | Forces lightweight LQ sub-streams with software decode on `TextureView` for multi-camera grids so 2 GB RAM devices never exhaust hardware decoders or freeze; switches cleanly to hardware-decoded HD in full screen. |
 | **Single-Camera PiP** | Uses native Android TV PiP where supported, and automatically falls back to a **floating corner camera overlay** on devices like Chromecast with Google TV 4K (configurable corner & size) so YouTube, Netflix, and live TV stay smooth. |
@@ -111,7 +111,7 @@ Most CCTV apps are built for phones and fight you on a TV remote. **HikView TV**
 | **`↑` / `↓` / `←` / `→`** | Navigate camera tiles & top bar controls | Flip cameras (`←`/`→`) or Pan/Tilt when PTZ mode is active |
 | **`CH+` / `CH−`** | Next / Previous grid page | Next / Previous camera (or Zoom +/− in PTZ mode) |
 | **`1` – `9`** | Jump straight to camera 1–9 | Jump straight to camera 1–9 |
-| **`Play / Pause`** | Pause / Resume grid auto-cycling | — |
+| **`Play / Pause`** | Pause / Resume grid auto-cycling | Pause / Resume Full-Screen auto-cycling |
 | **`Back`** | Dismiss dialog | Hide HUD → Return to Live Grid |
 | **`Home`** | — | Shrink active camera into Picture-in-Picture (native PiP devices) |
 
@@ -125,20 +125,16 @@ Most CCTV apps are built for phones and fight you on a TV remote. **HikView TV**
 - **Stream Encryption (Stream Key) turned OFF** on each NVR (see below).
 
 > [!IMPORTANT]
-> **Make sure Stream Encryption (Stream Key) is turned OFF on your NVR.**
-> Hikvision's Stream Encryption / Stream Key uses a proprietary format that standard RTSP players (including LibVLC) cannot decrypt. If you can view cameras in Hik-Connect on your phone but HikView TV shows *"Stream unavailable"* or a blank feed, disable it on your NVR:
-> 1. Open your Hikvision NVR web interface or the monitor connected to the NVR.
-> 2. Go to **Configuration → Network → Advanced Settings → Platform Access** (or **Hik-Connect**).
-> 3. Untick **Enable Stream Encryption** (the setting linked to your camera Stream Key / Verification Code) and click **Save**.
->
-> *Hik-Connect on your phone continues to work normally with Stream Encryption disabled.*
+> **Two quick NVR checks if cameras show *"RTSP stream rejected or unreachable"*:**
+> 1. **Turn OFF Stream Encryption (Stream Key)**: Hikvision's Stream Encryption uses a proprietary format that standard RTSP players (including LibVLC) cannot decrypt. Open your NVR web UI or local monitor → **Configuration → Network → Advanced Settings → Platform Access (Hik-Connect)** → untick **Enable Stream Encryption** → **Save**. *(Hik-Connect on your phone continues to work normally with it off.)*
+> 2. **Set RTSP Authentication to `digest/basic`**: Newer Hikvision I-series firmware (and Fire TV Stick 4K Max setups) can reject strict `digest`-only RTSP handshakes. Open **Configuration → System → Security → Authentication** on your NVR and switch **RTSP Authentication** from `digest` to **`digest/basic`**, then click **Save**.
 
 ### 1. Sideload the APK
 1. Grab the latest `HikViewTV-v*.apk` from [**GitHub Releases**](https://github.com/TheWaev/HikView-TV/releases/latest).
 2. On **Fire TV Stick (Fire OS 7+)**, ensure **Install unknown apps** is turned **On** for **Downloader** under `Settings → My Fire TV → Developer Options → Install unknown apps`.
 3. Install the APK onto your TV using **Downloader**, **Send Files to TV**, a USB drive, or ADB:
    ```bash
-   adb install -r HikViewTV-v2.1.1.apk
+   adb install -r HikViewTV-v2.2.0.apk
    ```
 4. Launch **HikView TV** straight from your Android TV, Google TV, or Fire TV Apps row.
 

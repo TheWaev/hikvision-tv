@@ -32,8 +32,10 @@ import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import app.hikviewtv.MainActivity
 import app.hikviewtv.R
+import app.hikviewtv.nvr.DEFAULT_AUTO_CYCLE_SECONDS
 import app.hikviewtv.nvr.PipCorner
 import app.hikviewtv.nvr.PipSize
+import app.hikviewtv.nvr.clampAutoCycleSeconds
 import org.videolan.libvlc.Media
 import org.videolan.libvlc.MediaPlayer
 import org.videolan.libvlc.util.VLCVideoLayout
@@ -57,7 +59,17 @@ class FloatingPipService : Service() {
     private var labelView: TextView? = null
     private var statusView: TextView? = null
 
+    private data class FloatingCameraEntry(
+        val rtspUrl: String,
+        val label: String,
+        val useTcp: Boolean
+    )
+
     private var mediaPlayer: MediaPlayer? = null
+    private var playlist: List<FloatingCameraEntry> = emptyList()
+    private var currentIndex: Int = 0
+    private var autoCycleEnabled: Boolean = false
+    private var cycleIntervalSeconds: Int = DEFAULT_AUTO_CYCLE_SECONDS
     private var currentRtspUrl: String = ""
     private var currentLabel: String = ""
     private var currentUseTcp: Boolean = true
@@ -66,6 +78,7 @@ class FloatingPipService : Service() {
     private var currentSize: PipSize = PipSize.MEDIUM
     private var retryCount: Int = 0
     private var reconnectRunnable: Runnable? = null
+    private var cycleRunnable: Runnable? = null
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -75,15 +88,54 @@ class FloatingPipService : Service() {
             return START_NOT_STICKY
         }
 
-        val rtspUrl = intent?.getStringExtra(EXTRA_RTSP_URL).orEmpty()
-        if (rtspUrl.isBlank() || !Settings.canDrawOverlays(this)) {
+        if (!Settings.canDrawOverlays(this)) {
             stopSelf()
             return START_NOT_STICKY
         }
 
-        currentRtspUrl = rtspUrl
-        currentLabel = intent?.getStringExtra(EXTRA_CAMERA_LABEL).orEmpty().ifBlank { "Camera" }
-        currentUseTcp = intent?.getBooleanExtra(EXTRA_USE_TCP, true) ?: true
+        val urlList = intent?.getStringArrayListExtra(EXTRA_RTSP_URLS)
+        val labelList = intent?.getStringArrayListExtra(EXTRA_CAMERA_LABELS)
+        val tcpFlags = intent?.getBooleanArrayExtra(EXTRA_USE_TCP_LIST)
+
+        val builtPlaylist = if (!urlList.isNullOrEmpty()) {
+            urlList.mapIndexedNotNull { idx, url ->
+                if (url.isBlank()) null else FloatingCameraEntry(
+                    rtspUrl = url,
+                    label = labelList?.getOrNull(idx).orEmpty().ifBlank { "Camera ${idx + 1}" },
+                    useTcp = tcpFlags?.getOrNull(idx) ?: true
+                )
+            }
+        } else {
+            val singleUrl = intent?.getStringExtra(EXTRA_RTSP_URL).orEmpty()
+            if (singleUrl.isBlank()) {
+                emptyList()
+            } else {
+                listOf(
+                    FloatingCameraEntry(
+                        rtspUrl = singleUrl,
+                        label = intent?.getStringExtra(EXTRA_CAMERA_LABEL).orEmpty().ifBlank { "Camera" },
+                        useTcp = intent?.getBooleanExtra(EXTRA_USE_TCP, true) ?: true
+                    )
+                )
+            }
+        }
+
+        if (builtPlaylist.isEmpty()) {
+            stopSelf()
+            return START_NOT_STICKY
+        }
+
+        playlist = builtPlaylist
+        currentIndex = (intent?.getIntExtra(EXTRA_START_INDEX, 0) ?: 0)
+            .coerceIn(0, playlist.lastIndex)
+        autoCycleEnabled = (intent?.getBooleanExtra(EXTRA_AUTO_CYCLE_ENABLED, false) ?: false) &&
+            playlist.size > 1
+        cycleIntervalSeconds = clampAutoCycleSeconds(
+            intent?.getIntExtra(EXTRA_CYCLE_INTERVAL_SECONDS, DEFAULT_AUTO_CYCLE_SECONDS)
+                ?: DEFAULT_AUTO_CYCLE_SECONDS
+        )
+        applyCurrentPlaylistEntry()
+
         currentMuted = intent?.getBooleanExtra(EXTRA_MUTED, true) ?: true
         currentCorner = intent?.getStringExtra(EXTRA_CORNER)
             ?.let { name -> PipCorner.entries.firstOrNull { it.name == name } }
@@ -101,17 +153,85 @@ class FloatingPipService : Service() {
         updateOverlayMetadata()
         overlayRoot?.post {
             startStream()
+            scheduleNextCycleIfEnabled()
         }
 
         return START_NOT_STICKY
     }
 
     override fun onDestroy() {
+        cancelAutoCycle()
         cancelReconnect()
         tearDownPlayer()
         removeOverlayWindow()
         isRunning = false
         super.onDestroy()
+    }
+
+    private fun applyCurrentPlaylistEntry() {
+        val entry = playlist.getOrNull(currentIndex) ?: return
+        currentRtspUrl = entry.rtspUrl
+        currentLabel = entry.label
+        currentUseTcp = entry.useTcp
+    }
+
+    private fun scheduleNextCycleIfEnabled() {
+        cancelAutoCycle()
+        if (!autoCycleEnabled || playlist.size <= 1) return
+        val runnable = Runnable {
+            if (!isRunning || overlayRoot == null || playlist.size <= 1) return@Runnable
+            currentIndex = (currentIndex + 1) % playlist.size
+            retryCount = 0
+            applyCurrentPlaylistEntry()
+            updateOverlayMetadata()
+            updateNotificationTitle()
+            startStream()
+            scheduleNextCycleIfEnabled()
+        }
+        cycleRunnable = runnable
+        mainHandler.postDelayed(runnable, cycleIntervalSeconds * 1_000L)
+    }
+
+    private fun cancelAutoCycle() {
+        cycleRunnable?.let { mainHandler.removeCallbacks(it) }
+        cycleRunnable = null
+    }
+
+    private fun updateNotificationTitle() {
+        runCatching { startAsForeground() }
+    }
+
+    private fun buildNotification(): Notification {
+        val openAppIntent = PendingIntent.getActivity(
+            this,
+            201,
+            Intent(this, MainActivity::class.java).apply {
+                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP
+            },
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val stopIntent = PendingIntent.getService(
+            this,
+            202,
+            Intent(this, FloatingPipService::class.java).apply { action = ACTION_STOP },
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
+        val cycleNote = if (autoCycleEnabled && playlist.size > 1) {
+            "Cycling ${playlist.size} cameras every ${cycleIntervalSeconds}s. Open HikView TV to close."
+        } else {
+            "Floating camera active. Open HikView TV to close."
+        }
+
+        return NotificationCompat.Builder(this, CHANNEL_ID)
+            .setSmallIcon(android.R.drawable.presence_video_online)
+            .setContentTitle("HikView TV • $currentLabel")
+            .setContentText(cycleNote)
+            .setOngoing(true)
+            .setSilent(true)
+            .setContentIntent(openAppIntent)
+            .addAction(android.R.drawable.ic_menu_close_clear_cancel, "Close PiP", stopIntent)
+            .build()
     }
 
     private fun startAsForeground() {
@@ -128,30 +248,7 @@ class FloatingPipService : Service() {
             nm?.createNotificationChannel(channel)
         }
 
-        val openAppIntent = PendingIntent.getActivity(
-            this,
-            201,
-            Intent(this, MainActivity::class.java).apply {
-                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP
-            },
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-        )
-        val stopIntent = PendingIntent.getService(
-            this,
-            202,
-            Intent(this, FloatingPipService::class.java).apply { action = ACTION_STOP },
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-        )
-
-        val notification: Notification = NotificationCompat.Builder(this, CHANNEL_ID)
-            .setSmallIcon(android.R.drawable.presence_video_online)
-            .setContentTitle("HikView TV • $currentLabel")
-            .setContentText("Floating camera active. Open HikView TV to close.")
-            .setOngoing(true)
-            .setSilent(true)
-            .setContentIntent(openAppIntent)
-            .addAction(android.R.drawable.ic_menu_close_clear_cancel, "Close PiP", stopIntent)
-            .build()
+        val notification = buildNotification()
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             startForeground(
@@ -295,8 +392,16 @@ class FloatingPipService : Service() {
         }
     }
 
+    private fun formattedOverlayLabel(): String {
+        return if (autoCycleEnabled && playlist.size > 1) {
+            "$currentLabel  LQ · ${currentIndex + 1}/${playlist.size} ↻"
+        } else {
+            "$currentLabel  LQ"
+        }
+    }
+
     private fun updateOverlayMetadata() {
-        labelView?.text = "$currentLabel  LQ"
+        labelView?.text = formattedOverlayLabel()
         setOverlayState(connecting = true, message = "Connecting...")
     }
 
@@ -475,6 +580,12 @@ class FloatingPipService : Service() {
         private const val EXTRA_RTSP_URL = "rtsp_url"
         private const val EXTRA_CAMERA_LABEL = "camera_label"
         private const val EXTRA_USE_TCP = "use_tcp"
+        private const val EXTRA_RTSP_URLS = "rtsp_urls"
+        private const val EXTRA_CAMERA_LABELS = "camera_labels"
+        private const val EXTRA_USE_TCP_LIST = "use_tcp_list"
+        private const val EXTRA_START_INDEX = "start_index"
+        private const val EXTRA_AUTO_CYCLE_ENABLED = "auto_cycle_enabled"
+        private const val EXTRA_CYCLE_INTERVAL_SECONDS = "cycle_interval_seconds"
         private const val EXTRA_MUTED = "muted"
         private const val EXTRA_CORNER = "corner"
         private const val EXTRA_SIZE = "size"
@@ -489,18 +600,29 @@ class FloatingPipService : Service() {
 
         fun start(
             context: Context,
-            rtspUrl: String,
-            cameraLabel: String,
-            useTcp: Boolean,
+            rtspUrls: List<String>,
+            cameraLabels: List<String>,
+            useTcpFlags: List<Boolean>,
+            startIndex: Int,
+            autoCycleEnabled: Boolean,
+            cycleIntervalSeconds: Int,
             muted: Boolean,
             corner: PipCorner,
             size: PipSize
         ) {
+            if (rtspUrls.isEmpty()) return
+            val safeIdx = startIndex.coerceIn(0, rtspUrls.lastIndex)
             val intent = Intent(context, FloatingPipService::class.java).apply {
                 action = ACTION_START
-                putExtra(EXTRA_RTSP_URL, rtspUrl)
-                putExtra(EXTRA_CAMERA_LABEL, cameraLabel)
-                putExtra(EXTRA_USE_TCP, useTcp)
+                putExtra(EXTRA_RTSP_URL, rtspUrls[safeIdx])
+                putExtra(EXTRA_CAMERA_LABEL, cameraLabels.getOrElse(safeIdx) { "Camera" })
+                putExtra(EXTRA_USE_TCP, useTcpFlags.getOrElse(safeIdx) { true })
+                putStringArrayListExtra(EXTRA_RTSP_URLS, ArrayList(rtspUrls))
+                putStringArrayListExtra(EXTRA_CAMERA_LABELS, ArrayList(cameraLabels))
+                putExtra(EXTRA_USE_TCP_LIST, useTcpFlags.toBooleanArray())
+                putExtra(EXTRA_START_INDEX, safeIdx)
+                putExtra(EXTRA_AUTO_CYCLE_ENABLED, autoCycleEnabled)
+                putExtra(EXTRA_CYCLE_INTERVAL_SECONDS, clampAutoCycleSeconds(cycleIntervalSeconds))
                 putExtra(EXTRA_MUTED, muted)
                 putExtra(EXTRA_CORNER, corner.name)
                 putExtra(EXTRA_SIZE, size.name)

@@ -358,33 +358,55 @@ class MainActivity : ComponentActivity() {
     private fun startFloatingOverlayPip(channelIndex: Int) {
         val state = viewModel.uiState.value
         val visible = state.gridChannels
-        val safeIdx = channelIndex.coerceIn(0, (visible.size - 1).coerceAtLeast(0))
-        val channel = visible.getOrNull(safeIdx) ?: return
-        val channelProfile = state.resolveProfileFor(channel) ?: return
-        val pipPrefsProfile = state.activeProfile ?: channelProfile
-        val rtspUrl = viewModel.buildLiveRtspUrl(channel, subStream = true)
-        if (rtspUrl.isBlank()) return
+        if (visible.isEmpty()) return
+        val safeIdx = channelIndex.coerceIn(0, visible.lastIndex)
+        val selectedChannel = visible[safeIdx]
+        val selectedProfile = state.resolveProfileFor(selectedChannel) ?: return
+        val pipPrefsProfile = state.activeProfile ?: selectedProfile
 
-        val label = if (state.isMultiNvrMode && channel.profileName.isNotBlank()) {
-            "${channel.profileName} · ${channel.displayNumber} ${channel.name}"
-        } else {
-            "${channel.displayNumber} ${channel.name}"
+        val urls = mutableListOf<String>()
+        val labels = mutableListOf<String>()
+        val tcpFlags = mutableListOf<Boolean>()
+        var mappedStartIndex = 0
+
+        visible.forEachIndexed { idx, ch ->
+            val chProfile = state.resolveProfileFor(ch) ?: return@forEachIndexed
+            val url = viewModel.buildLiveRtspUrl(ch, subStream = true)
+            if (url.isBlank()) return@forEachIndexed
+            if (idx == safeIdx) {
+                mappedStartIndex = urls.size
+            }
+            urls += url
+            labels += if (state.isMultiNvrMode && ch.profileName.isNotBlank()) {
+                "${ch.profileName} · ${ch.displayNumber} ${ch.name}"
+            } else {
+                "${ch.displayNumber} ${ch.name}"
+            }
+            tcpFlags += chProfile.useTcpTransport
         }
+        if (urls.isEmpty()) return
+
+        val cycleEnabled = state.activeAutoCycleEnabled && urls.size > 1
+        val cycleSecs = state.activeAutoCycleIntervalSeconds
 
         FloatingPipService.start(
             context = this,
-            rtspUrl = rtspUrl,
-            cameraLabel = label,
-            useTcp = channelProfile.useTcpTransport,
+            rtspUrls = urls,
+            cameraLabels = labels,
+            useTcpFlags = tcpFlags,
+            startIndex = mappedStartIndex,
+            autoCycleEnabled = cycleEnabled,
+            cycleIntervalSeconds = cycleSecs,
             muted = state.liveMuted,
             corner = pipPrefsProfile.pipCorner,
             size = pipPrefsProfile.pipSize
         )
-        Toast.makeText(
-            this,
-            "Floating ${channel.name} — reopen HikView TV to close",
-            Toast.LENGTH_LONG
-        ).show()
+        val toastText = if (cycleEnabled) {
+            "Floating ${selectedChannel.name} (cycling ${urls.size} cams every ${formatAutoCycleSeconds(cycleSecs)}) — reopen HikView TV to close"
+        } else {
+            "Floating ${selectedChannel.name} — reopen HikView TV to close"
+        }
+        Toast.makeText(this, toastText, Toast.LENGTH_LONG).show()
         moveTaskToBack(true)
     }
 
@@ -498,19 +520,16 @@ class MainActivity : ComponentActivity() {
             }
         }
 
-        if (screen is AppScreen.LiveGrid) {
+        if (screen is AppScreen.LiveGrid || screen is AppScreen.FullScreen) {
             when (keyCode) {
-                KeyEvent.KEYCODE_CHANNEL_UP, KeyEvent.KEYCODE_PAGE_UP -> {
-                    viewModel.stepGridPage(1, manual = true)
-                    return true
-                }
-                KeyEvent.KEYCODE_CHANNEL_DOWN, KeyEvent.KEYCODE_PAGE_DOWN -> {
-                    viewModel.stepGridPage(-1, manual = true)
-                    return true
-                }
                 KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE, KeyEvent.KEYCODE_MEDIA_PAUSE, KeyEvent.KEYCODE_MEDIA_PLAY -> {
                     val ui = viewModel.uiState.value
-                    if (ui.totalGridPages > 1) {
+                    val canCycle = if (screen is AppScreen.FullScreen) {
+                        ui.gridChannels.size > 1
+                    } else {
+                        ui.totalGridPages > 1
+                    }
+                    if (canCycle) {
                         val enabled = when (keyCode) {
                             KeyEvent.KEYCODE_MEDIA_PAUSE -> {
                                 viewModel.setAutoCycleEnabled(false)
@@ -530,6 +549,19 @@ class MainActivity : ComponentActivity() {
                         ).show()
                         return true
                     }
+                }
+            }
+        }
+
+        if (screen is AppScreen.LiveGrid) {
+            when (keyCode) {
+                KeyEvent.KEYCODE_CHANNEL_UP, KeyEvent.KEYCODE_PAGE_UP -> {
+                    viewModel.stepGridPage(1, manual = true)
+                    return true
+                }
+                KeyEvent.KEYCODE_CHANNEL_DOWN, KeyEvent.KEYCODE_PAGE_DOWN -> {
+                    viewModel.stepGridPage(-1, manual = true)
+                    return true
                 }
                 KeyEvent.KEYCODE_MENU, KeyEvent.KEYCODE_INFO -> {
                     showGridControls = !showGridControls
